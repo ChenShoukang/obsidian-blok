@@ -10,6 +10,7 @@ import {
   ByokConfig,
   ClipItem,
   CompanionMode,
+  HomeBlockConfig,
   MemoItem,
   PetSpecies,
   PosterRenderMode,
@@ -20,12 +21,24 @@ import {
   TodoItem,
   TreeSpecies,
 } from '../types';
+
+export const DEFAULT_HOME_BLOCKS: HomeBlockConfig[] = [
+  { id: 'clock', span: 6, visible: true },
+  { id: 'companion', span: 6, visible: true },
+  { id: 'stats', span: 12, visible: true },
+  { id: 'heatmap', span: 12, visible: true },
+  { id: 'todos', span: 6, visible: true },
+  { id: 'recent-memos', span: 6, visible: true },
+  { id: 'recent-shelf', span: 6, visible: false },
+  { id: 'oracle', span: 12, visible: true },
+];
 import { EncryptedVaultBlob } from '../utils/cryptoVault';
 
 export interface PersistedState {
   theme: ThemeId;
   crt: boolean;
   pinOracleToHome: boolean;
+  homeBlocks: HomeBlockConfig[];
   companionMode: CompanionMode;
   petSpecies: PetSpecies;
   treeSpecies: TreeSpecies;
@@ -48,6 +61,7 @@ export const DEFAULT_PERSISTED_STATE: PersistedState = {
   theme: 'void',
   crt: false,
   pinOracleToHome: true,
+  homeBlocks: DEFAULT_HOME_BLOCKS,
   companionMode: 'cat',
   petSpecies: 'cat',
   treeSpecies: 'sakura',
@@ -182,7 +196,7 @@ export function buildReviewCardsMarkdown(cards: ReviewCard[]): string {
   return lines.join('\n');
 }
 
-const STORAGE_KEY = 'blok-state-v4';
+const STORAGE_KEY = 'blok-state-v5';
 
 export function createBrowserStorageAdapter(): StorageAdapter {
   return {

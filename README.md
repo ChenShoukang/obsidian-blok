@@ -15,7 +15,7 @@
 
 ## 核心模块（7 合 1）
 
-1. **主页**：大字号等宽时钟、60 秒动态脉冲标尺、52 周活跃矩阵热力图、极简字符待办清单、可选内嵌 AI 助手，以及 60fps 生成式 ASCII 互动舞台：
+1. **主页（Bento 可拖拽积木网格）**：基于 `@dnd-kit` 构建的 12 列自由积木主页，点 `⊞ 编辑布局` 即可对 **时钟速记 / 宠物与种树 / 数据概览 / 活跃矩阵 / 今日待办 / 近期笔记 / 近期影音 / AI 助手** 8 大积木自由拖动排序、一键切换宽窄比例（`1/3 · 1/2 · 2/3 · 全宽`）及增删显隐，布局自动持久化：
    - **可拖动像素宠物**（参考 `vscode-pets`）：支持 **小黑猫 / 柴犬 / 小狐狸 / 小机甲** 随时切换，画布内自主散步/打盹、随时拎起拖动带重力回弹，并支持一键开启 **全局底部悬浮漫步**。
    - **6 阶段成长盆景**（参考 `cbonsai` / `Forest`）：支持 **樱花 / 青松 / 银杏** 三种树种，从「种子 → 破土嫩芽 → 初成幼苗 → 成形小树 → 繁茂盆景 → 盛花古树」随每日笔记/专注/浇水逐步生长。
    - **3D 光环雕塑**：支持鼠标拖动自由旋转的实时光照 3D ASCII 圆环。
@@ -66,7 +66,7 @@ npm run build         # 全量构建（TypeScript + Web + Obsidian 插件）
 
 - 工作台整合思路与生态设计参考 [yeshimei/bz](https://github.com/yeshimei/bz) 与 `bz-review`
 - 间隔重复调度参考 [open-spaced-repetition / FSRS](https://github.com/open-spaced-repetition/fsrs4anki)
-- 媒体元数据追踪与终端待办交互参考 [IgnisDa/ryot](https://github.com/IgnisDa/ryot) 与 [dooit-org/dooit](https://github.com/dooit-org/dooit)
+- 媒体元数据追踪、拖拽布局与终端待办交互参考 [IgnisDa/ryot](https://github.com/IgnisDa/ryot)、[clauderic/dnd-kit](https://github.com/clauderic/dnd-kit) 与 [dooit-org/dooit](https://github.com/dooit-org/dooit)
 
 ## License
 

@@ -15,6 +15,24 @@ export type PetSpecies = 'cat' | 'shiba' | 'fox' | 'bot';
 
 export type TreeSpecies = 'pine' | 'sakura' | 'ginkgo';
 
+export type HomeBlockId =
+  | 'clock'
+  | 'companion'
+  | 'stats'
+  | 'heatmap'
+  | 'todos'
+  | 'recent-memos'
+  | 'recent-shelf'
+  | 'oracle';
+
+export type BentoSpan = 4 | 6 | 8 | 12;
+
+export interface HomeBlockConfig {
+  id: HomeBlockId;
+  span: BentoSpan;
+  visible: boolean;
+}
+
 export type PosterRenderMode = 'ascii' | 'dither' | 'raw';
 
 export type MediaCategory = 'book' | 'cinema' | 'game';

@@ -9,6 +9,7 @@ import { ShelfModule } from './modules/ShelfModule';
 import { StreamModule } from './modules/StreamModule';
 import { VaultModule } from './modules/VaultModule';
 import {
+  DEFAULT_HOME_BLOCKS,
   DEFAULT_PERSISTED_STATE,
   PersistedState,
   StorageAdapter,
@@ -17,6 +18,7 @@ import {
   ByokConfig,
   ClipItem,
   CompanionMode,
+  HomeBlockConfig,
   MemoItem,
   ModuleId,
   OracleMessage,
@@ -155,9 +157,31 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const togglePinOracle = () =>
     setState((s) => {
       const next = !s.pinOracleToHome;
-      showToast(next ? '✓ AI 助手已置入主页' : '已移出主页（可在 07 助手随时开启）');
-      return { ...s, pinOracleToHome: next };
+      const nextBlocks = s.homeBlocks.map((b) =>
+        b.id === 'oracle' ? { ...b, visible: next } : b
+      );
+      showToast(next ? '✓ AI 助手已置入主页' : '已移出主页（可在编辑布局或 07 助手随时开启）');
+      return { ...s, pinOracleToHome: next, homeBlocks: nextBlocks };
     });
+
+  const updateHomeBlocks = (homeBlocks: HomeBlockConfig[]) =>
+    setState((s) => {
+      const oracleBlock = homeBlocks.find((b) => b.id === 'oracle');
+      return {
+        ...s,
+        homeBlocks,
+        pinOracleToHome: oracleBlock ? oracleBlock.visible : s.pinOracleToHome,
+      };
+    });
+
+  const resetHomeBlocks = () => {
+    setState((s) => ({
+      ...s,
+      homeBlocks: DEFAULT_HOME_BLOCKS,
+      pinOracleToHome: true,
+    }));
+    showToast('✓ 主页积木布局已重置');
+  };
   const setCompanionMode = (companionMode: CompanionMode) =>
     setState((s) => ({ ...s, companionMode }));
   const setPetSpecies = (petSpecies: PetSpecies) =>
@@ -511,7 +535,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
             <div className="mo-sidebar-meta">
               <span>{memos.length + shelf.length + clips.length} 篇归档</span>
-              <span>v0.3</span>
+              <span>v0.4</span>
             </div>
           </div>
         </aside>
@@ -566,6 +590,9 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                 clips={clips}
                 cards={reviewCards}
                 todos={todos}
+                homeBlocks={state.homeBlocks}
+                onUpdateHomeBlocks={updateHomeBlocks}
+                onResetHomeBlocks={resetHomeBlocks}
                 companionMode={companionMode}
                 setCompanionMode={setCompanionMode}
                 petSpecies={state.petSpecies}
