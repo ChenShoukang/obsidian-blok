@@ -10,7 +10,7 @@ interface StreamModuleProps {
 
 const MOODS: { glyph: MemoItem['mood']; label: string }[] = [
   { glyph: '☀', label: '晴朗' },
-  { glyph: '⚡', label: '灵感' },
+  { glyph: '✦', label: '灵感' },
   { glyph: '☁', label: '平静' },
   { glyph: '☾', label: '夜思' },
 ];

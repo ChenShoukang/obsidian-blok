@@ -31,12 +31,11 @@ export class MonoOsSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('默认视觉主题')
-      .setDesc('墨夜（暗色）/ 霜白（浅色）/ 松烟（灰绿暗色）')
+      .setDesc('黑（深色）/ 白（浅色）极简黑白双色')
       .addDropdown((dd) =>
         dd
-          .addOption('void', '墨夜')
-          .addOption('paper', '霜白')
-          .addOption('amber', '松烟')
+          .addOption('void', '黑')
+          .addOption('paper', '白')
           .setValue(this.plugin.cachedState.theme)
           .onChange(async (val) => {
             this.plugin.cachedState.theme = val as ThemeId;

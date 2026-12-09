@@ -1,3 +1,4 @@
+import { LayoutGroup, motion } from 'motion/react';
 import React, { useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
 import { AsciiPoster } from '../components/AsciiPoster';
@@ -176,18 +177,30 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
         glyph="◫"
         rightSlot={
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <div className="mo-segmented">
-              {RENDER_TABS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`mo-seg-btn ${posterMode === m.id ? 'active' : ''}`}
-                  onClick={() => setPosterMode(m.id)}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
+            <LayoutGroup id="blok-poster-mode">
+              <div className="mo-segmented">
+                {RENDER_TABS.map((m) => {
+                  const active = posterMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`mo-seg-btn ${active ? 'active' : ''}`}
+                      onClick={() => setPosterMode(m.id)}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="poster-mode-pill"
+                          className="mo-seg-active-bg"
+                          transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                        />
+                      )}
+                      <span className="mo-seg-label">{m.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
             <button
               type="button"
               className="mo-btn mo-btn-sm mo-btn-primary"

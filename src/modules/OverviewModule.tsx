@@ -11,6 +11,7 @@ import {
   rectSortingStrategy,
   SortableContext,
 } from '@dnd-kit/sortable';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
 import { AsciiCompanionCanvas } from '../components/AsciiCompanionCanvas';
@@ -249,18 +250,30 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <div className="mo-companion-block">
             <div className="mo-canvas-controls">
-              <div className="mo-segmented">
-                {COMPANION_TABS.map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className={`mo-seg-btn ${companionMode === tab.id ? 'active' : ''}`}
-                    onClick={() => setCompanionMode(tab.id)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              <LayoutGroup id="blok-companion-tabs">
+                <div className="mo-segmented">
+                  {COMPANION_TABS.map((tab) => {
+                    const active = companionMode === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        className={`mo-seg-btn ${active ? 'active' : ''}`}
+                        onClick={() => setCompanionMode(tab.id)}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="companion-tab-pill"
+                            className="mo-seg-active-bg"
+                            transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                          />
+                        )}
+                        <span className="mo-seg-label">{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </LayoutGroup>
             </div>
             <AsciiCompanionCanvas
               mode={companionMode}
@@ -534,30 +547,41 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         </div>
       </div>
 
-      {/* Block Library Dock (Visible in Edit Mode) */}
-      {editMode && (
-        <div className="mo-bento-dock">
-          <div className="mo-bento-dock-row">
-            <span style={{ fontSize: 12, fontWeight: 600 }}>积木库（点击添加或隐藏）</span>
-            <span className="mo-muted mo-mono" style={{ fontSize: 11 }}>
-              {visibleBlocks.length} / {homeBlocks.length} 已启用
-            </span>
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {homeBlocks.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className={`mo-tag ${b.visible ? 'active' : ''}`}
-                onClick={() => toggleBlockVisible(b.id)}
-              >
-                {b.visible ? '✓ ' : '+ '}
-                {BLOCK_LABELS[b.id]}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Block Library Dock (Spring Smooth Unfold) */}
+      <AnimatePresence initial={false}>
+        {editMode && (
+          <motion.div
+            key="bento-dock"
+            initial={{ opacity: 0, height: 0, y: -6 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            style={{ overflow: 'hidden' }}
+          >
+            <div className="mo-bento-dock">
+              <div className="mo-bento-dock-row">
+                <span style={{ fontSize: 12, fontWeight: 600 }}>积木库（点击添加或隐藏）</span>
+                <span className="mo-muted mo-mono" style={{ fontSize: 11 }}>
+                  {visibleBlocks.length} / {homeBlocks.length} 已启用
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {homeBlocks.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`mo-tag ${b.visible ? 'active' : ''}`}
+                    onClick={() => toggleBlockVisible(b.id)}
+                  >
+                    {b.visible ? '✓ ' : '+ '}
+                    {BLOCK_LABELS[b.id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 12-Column Sortable Bento Grid */}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>

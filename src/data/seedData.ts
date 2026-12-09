@@ -24,7 +24,7 @@ export const SEED_MEMOS: MemoItem[] = [
     content:
       '早起跑完五公里，冬天的风有点冷但空气特别透亮。顺路在街角买了热豆浆，效率高的一天通常从不赖床开始。',
     tags: ['运动', '日常'],
-    mood: '⚡',
+    mood: '✦',
     createdAt: '2026-12-07T08:15:00+08:00',
     volume: '2026-12',
   },
@@ -51,7 +51,7 @@ export const SEED_MEMOS: MemoItem[] = [
     content:
       '把常用账号密码和备用恢复码整理进加密保险库，顺手清理了一批三年没登录过的旧服务。',
     tags: ['整理', '效率'],
-    mood: '⚡',
+    mood: '✦',
     createdAt: '2026-11-24T21:18:00+08:00',
     volume: '2026-11',
   },

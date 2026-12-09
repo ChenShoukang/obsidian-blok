@@ -49,7 +49,7 @@ export interface MemoItem {
   id: string;
   content: string;
   tags: string[];
-  mood: '☀' | '☁' | '⚡' | '☾';
+  mood: '☀' | '☁' | '✦' | '☾';
   createdAt: string;
   volume: string;
 }

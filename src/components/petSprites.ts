@@ -24,39 +24,38 @@ export interface PetColorMap {
 
 export function getPetColors(species: PetSpecies, theme: ThemeId): PetColorMap {
   const isLight = theme === 'paper';
-  const accent =
-    theme === 'paper' ? '#3b6ce8' : theme === 'amber' ? '#8ab896' : '#4cc38a';
 
+  // Pure high-contrast monochrome palette for all 4 pets (Playdate / Sumi-ink aesthetic)
   if (species === 'shiba') {
     return {
-      body: isLight ? '#c47f35' : '#e09f54',
-      secondary: isLight ? '#f4e7d3' : '#f7ead6',
-      accent,
-      detail: isLight ? '#231f1a' : '#181410',
+      body: isLight ? '#2c2c2c' : '#d6d6d6',
+      secondary: isLight ? '#d8d8d8' : '#737373',
+      accent: isLight ? '#0a0a0a' : '#ffffff',
+      detail: isLight ? '#ffffff' : '#0a0a0a',
     };
   }
   if (species === 'fox') {
     return {
-      body: isLight ? '#c95b32' : '#e07246',
-      secondary: isLight ? '#f5efe6' : '#f5ede2',
-      accent,
-      detail: isLight ? '#1e1b18' : '#141210',
+      body: isLight ? '#1f1f1f' : '#e0e0e0',
+      secondary: isLight ? '#bdbdbd' : '#858585',
+      accent: isLight ? '#0a0a0a' : '#ffffff',
+      detail: isLight ? '#f5f5f5' : '#0a0a0a',
     };
   }
   if (species === 'bot') {
     return {
-      body: isLight ? '#242936' : '#d5dce8',
-      secondary: isLight ? '#4f586b' : '#586275',
-      accent,
-      detail: isLight ? '#0f1218' : '#11151d',
+      body: isLight ? '#141414' : '#e5e5e5',
+      secondary: isLight ? '#666666' : '#7a7a7a',
+      accent: isLight ? '#ffffff' : '#ffffff',
+      detail: isLight ? '#0a0a0a' : '#111111',
     };
   }
-  // Default: sleek cat
+  // Sleek Cat
   return {
-    body: isLight ? '#181b22' : '#e8ecf2',
-    secondary: isLight ? '#495060' : '#8b95a8',
-    accent,
-    detail: isLight ? '#f7f8fa' : '#0b0d11',
+    body: isLight ? '#121212' : '#f0f0f0',
+    secondary: isLight ? '#6b6b6b' : '#7d7d7d',
+    accent: isLight ? '#ffffff' : '#111111',
+    detail: isLight ? '#f5f5f5' : '#0a0a0a',
   };
 }
 

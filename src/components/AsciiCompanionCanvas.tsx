@@ -25,32 +25,26 @@ interface Palette {
   accent: string;
 }
 
-const PALETTES: Record<ThemeId, Palette> = {
-  void: {
-    bg: '#090a0c',
-    glow: 'rgba(76, 195, 138, 0.11)',
-    fg: '#edf0f5',
-    fgSoft: '#98a2b3',
-    muted: '#454d5c',
-    accent: '#4cc38a',
-  },
-  paper: {
-    bg: '#f7f8fa',
-    glow: 'rgba(59, 108, 232, 0.08)',
-    fg: '#111318',
-    fgSoft: '#4e5666',
-    muted: '#adb5c4',
-    accent: '#3b6ce8',
-  },
-  amber: {
-    bg: '#101311',
-    glow: 'rgba(138, 184, 150, 0.12)',
-    fg: '#e6ece7',
-    fgSoft: '#9aa89e',
-    muted: '#49544c',
-    accent: '#8ab896',
-  },
-};
+function getMonoPalette(theme: ThemeId): Palette {
+  if (theme === 'paper') {
+    return {
+      bg: '#f5f5f5',
+      glow: 'rgba(0, 0, 0, 0.045)',
+      fg: '#0a0a0a',
+      fgSoft: '#4a4a4a',
+      muted: '#9e9e9e',
+      accent: '#0a0a0a',
+    };
+  }
+  return {
+    bg: '#070707',
+    glow: 'rgba(255, 255, 255, 0.055)',
+    fg: '#f5f5f5',
+    fgSoft: '#a3a3a3',
+    muted: '#525252',
+    accent: '#ffffff',
+  };
+}
 
 const TREE_SPECIES_LIST: { id: TreeSpecies; label: string }[] = [
   { id: 'sakura', label: '樱花' },
@@ -71,29 +65,13 @@ export function getTreeStageInfo(growth: number): {
   return { stage: 6, name: '盛花古树', nextThreshold: 24 };
 }
 
-function getTreeColors(species: TreeSpecies, theme: ThemeId) {
+function getMonoTreeShades(theme: ThemeId) {
   const isLight = theme === 'paper';
-  if (species === 'sakura') {
-    return {
-      trunk: isLight ? '#4a3a35' : '#a89288',
-      leafPrimary: isLight ? '#d46086' : '#f29cb8',
-      leafSecondary: isLight ? '#e88fad' : '#ffd1e0',
-      petal: isLight ? '#d46086' : '#f7b2c9',
-    };
-  }
-  if (species === 'ginkgo') {
-    return {
-      trunk: isLight ? '#4f463c' : '#a69884',
-      leafPrimary: isLight ? '#c28b1a' : '#ecc65c',
-      leafSecondary: isLight ? '#dfa82c' : '#ffe38f',
-      petal: isLight ? '#d49a1e' : '#f5d26b',
-    };
-  }
   return {
-    trunk: isLight ? '#3d3832' : '#9c9286',
-    leafPrimary: isLight ? '#1e7d54' : '#4cc38a',
-    leafSecondary: isLight ? '#379c6e' : '#7ae0ae',
-    petal: isLight ? '#2c8c62' : '#6bd4a1',
+    trunk: isLight ? '#262626' : '#8c8c8c',
+    leafPrimary: isLight ? '#454545' : '#cccccc',
+    leafSecondary: isLight ? '#0a0a0a' : '#ffffff',
+    petal: isLight ? '#171717' : '#ffffff',
   };
 }
 
@@ -123,16 +101,32 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pulseRef = useRef<number>(0);
   const waterAnimRef = useRef<number>(0);
+  const smoothGrowthRef = useRef<number>(growthPoints);
   const pointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const particlesRef = useRef<Particle[]>([]);
-  const torusDragRef = useRef({ active: false, lastX: 0, lastY: 0, rotX: 0, rotY: 0 });
 
-  // Physics state for draggable pet inside the canvas
+  // 3D Torus rotational inertia state
+  const torusRef = useRef({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+    rotX: 0,
+    rotY: 0,
+    velX: 0,
+    velY: 0,
+  });
+
+  // Draggable pet physics + squash-and-stretch spring state
   const petRef = useRef({
     x: 200,
     y: 165,
     vx: 0,
     vy: 0,
+    scaleX: 1,
+    scaleY: 1,
+    scaleVx: 0,
+    scaleVy: 0,
+    tilt: 0,
     dragging: false,
     dragMoved: false,
     grabDx: 0,
@@ -150,10 +144,10 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
   const spawnBurst = (x: number, y: number, ch: string, color: string, count: number) => {
     for (let i = 0; i < count; i++) {
       particlesRef.current.push({
-        x: x + (Math.random() - 0.5) * 32,
-        y: y + (Math.random() - 0.5) * 16,
-        vx: (Math.random() - 0.5) * 45,
-        vy: -25 - Math.random() * 45,
+        x: x + (Math.random() - 0.5) * 30,
+        y: y + (Math.random() - 0.5) * 14,
+        vx: (Math.random() - 0.5) * 52,
+        vy: -32 - Math.random() * 48,
         life: 1,
         ch,
         color,
@@ -168,7 +162,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
     if (!ctx) return;
 
     let animId = 0;
-    const palette = PALETTES[theme];
+    const palette = getMonoPalette(theme);
     const startTime = performance.now();
     let lastTime = startTime;
 
@@ -191,22 +185,37 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
       ctx.fillStyle = palette.bg;
       ctx.fillRect(0, 0, w, h);
 
-      // Soft radial ambient glow
+      // Subtle monochrome vignette radial glow
       const rad = ctx.createRadialGradient(
         w * 0.5,
-        h * 0.52,
+        h * 0.5,
         10,
         w * 0.5,
-        h * 0.52,
-        Math.max(w, h) * 0.55
+        h * 0.5,
+        Math.max(w, h) * 0.52
       );
       rad.addColorStop(0, palette.glow);
       rad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = rad;
       ctx.fillRect(0, 0, w, h);
 
+      // Smooth continuous growth interpolation
+      smoothGrowthRef.current +=
+        (growthPoints - smoothGrowthRef.current) * Math.min(1, dt * 4.2);
+
       if (pulseRef.current > 0) pulseRef.current = Math.max(0, pulseRef.current - dt * 1.4);
-      if (waterAnimRef.current > 0) waterAnimRef.current = Math.max(0, waterAnimRef.current - dt * 0.9);
+      if (waterAnimRef.current > 0)
+        waterAnimRef.current = Math.max(0, waterAnimRef.current - dt * 0.95);
+
+      // Torus inertia decay
+      const tr = torusRef.current;
+      if (!tr.active) {
+        tr.rotX += tr.velX * dt;
+        tr.rotY += tr.velY * dt;
+        const damp = Math.exp(-3.4 * dt);
+        tr.velX *= damp;
+        tr.velY *= damp;
+      }
 
       if (mode === 'waves') {
         render3DTorus(
@@ -217,8 +226,8 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
           palette,
           pulseRef.current,
           pointerRef.current,
-          torusDragRef.current.rotX,
-          torusDragRef.current.rotY
+          tr.rotX,
+          tr.rotY
         );
       } else if (mode === 'bonsai') {
         renderGrowingTree(
@@ -229,7 +238,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
           palette,
           treeSpecies,
           theme,
-          growthPoints,
+          smoothGrowthRef.current,
           pulseRef.current,
           waterAnimRef.current
         );
@@ -249,14 +258,14 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
         );
       }
 
-      // Draw & update transient particles (hearts, dust puffs, water splashes)
+      // Transient crisp monochrome particles
       ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
       ctx.textBaseline = 'top';
       particlesRef.current = particlesRef.current.filter((pt) => {
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
-        pt.vy += 45 * dt;
-        pt.life -= dt * 1.1;
+        pt.vy += 65 * dt;
+        pt.life -= dt * 1.15;
         if (pt.life <= 0) return false;
         ctx.globalAlpha = Math.max(0, pt.life);
         ctx.fillStyle = pt.color;
@@ -276,6 +285,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     const lx = e.clientX - rect.left;
     const ly = e.clientY - rect.top;
+    const palette = getMonoPalette(theme);
 
     if (mode === 'cat') {
       const p = petRef.current;
@@ -292,19 +302,24 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
         p.vy = 0;
         p.grabDx = lx - p.x;
         p.grabDy = ly - p.y;
+        // Immediate tactile stretch on grab!
+        p.scaleX = 0.88;
+        p.scaleY = 1.14;
       } else {
-        // Click empty ground -> call pet over!
         p.facingLeft = lx < p.x + petW / 2;
-        p.vx = p.facingLeft ? -85 : 85;
+        p.vx = p.facingLeft ? -92 : 92;
         p.pose = 'walk1';
         p.aiTimer = 1.6;
-        spawnBurst(lx, ly, '·', PALETTES[theme].accent, 3);
+        spawnBurst(lx, ly, '·', palette.fg, 3);
       }
     } else if (mode === 'waves') {
       e.currentTarget.setPointerCapture(e.pointerId);
-      torusDragRef.current.active = true;
-      torusDragRef.current.lastX = lx;
-      torusDragRef.current.lastY = ly;
+      const tr = torusRef.current;
+      tr.active = true;
+      tr.lastX = lx;
+      tr.lastY = ly;
+      tr.velX = 0;
+      tr.velY = 0;
     } else if (mode === 'bonsai') {
       triggerWater(lx, ly);
     }
@@ -325,21 +340,28 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
       p.dragMoved = true;
       const nx = Math.max(8, Math.min(rect.width - 130, lx - p.grabDx));
       const ny = Math.max(24, Math.min(rect.height - 115, ly - p.grabDy));
-      p.vx = (nx - p.x) * 14;
-      p.vy = (ny - p.y) * 10;
-      if (Math.abs(nx - p.x) > 1) p.facingLeft = nx < p.x;
+      const dx = nx - p.x;
+      p.vx = dx * 16;
+      p.vy = (ny - p.y) * 12;
+      p.tilt = Math.max(-0.24, Math.min(0.24, dx * 0.018));
+      if (Math.abs(dx) > 1) p.facingLeft = dx < 0;
       p.x = nx;
       p.y = ny;
-    } else if (mode === 'waves' && torusDragRef.current.active) {
-      const td = torusDragRef.current;
-      td.rotY += (lx - td.lastX) * 0.014;
-      td.rotX += (ly - td.lastY) * 0.014;
-      td.lastX = lx;
-      td.lastY = ly;
+    } else if (mode === 'waves' && torusRef.current.active) {
+      const tr = torusRef.current;
+      const dx = lx - tr.lastX;
+      const dy = ly - tr.lastY;
+      tr.rotY += dx * 0.014;
+      tr.rotX += dy * 0.014;
+      tr.velY = dx * 0.42;
+      tr.velX = dy * 0.42;
+      tr.lastX = lx;
+      tr.lastY = ly;
     }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const palette = getMonoPalette(theme);
     if (mode === 'cat' && petRef.current.dragging) {
       const p = petRef.current;
       p.dragging = false;
@@ -347,24 +369,28 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
       if (!p.dragMoved) {
-        // Clicked on pet -> pet it!
+        // Joyful spring hop on click!
         p.happyUntil = performance.now() + 1600;
+        p.vy = -210;
+        p.scaleX = 0.86;
+        p.scaleY = 1.18;
         const meta = PET_LIST.find((item) => item.id === petSpecies);
         setStatusMsg(`♥ ${meta?.sound || '开心'}`);
-        spawnBurst(p.x + 60, p.y + 18, '♥', PALETTES[theme].accent, 5);
+        spawnBurst(p.x + 60, p.y + 18, '♥', palette.fg, 5);
         onInteract();
         window.setTimeout(() => setStatusMsg(''), 1500);
       }
-    } else if (mode === 'waves' && torusDragRef.current.active) {
-      torusDragRef.current.active = false;
+    } else if (mode === 'waves' && torusRef.current.active) {
+      torusRef.current.active = false;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
-      pulseRef.current = 0.7;
+      pulseRef.current = 0.65;
     }
   };
 
   const triggerWater = (cx?: number, cy?: number) => {
+    const palette = getMonoPalette(theme);
     pulseRef.current = 1;
     waterAnimRef.current = 1;
     onInteract();
@@ -375,7 +401,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
         : `浇水 +1 · ${nextStage.name}`
     );
     if (cx !== undefined && cy !== undefined) {
-      spawnBurst(cx, cy, '·', PALETTES[theme].accent, 5);
+      spawnBurst(cx, cy, '·', palette.fg, 5);
     }
     window.setTimeout(() => setStatusMsg(''), 1600);
   };
@@ -393,7 +419,6 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
     >
       <canvas ref={canvasRef} />
 
-      {/* Interactive Bottom Sub-Toolbar inside Canvas */}
       <div
         className="mo-canvas-hud"
         style={{ pointerEvents: 'auto' }}
@@ -457,7 +482,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
 
         {mode === 'waves' && (
           <span className="mo-muted" style={{ fontSize: 10.5 }}>
-            3D 光环 · 可拖动旋转
+            3D 光环 · 拖动带惯性旋转
           </span>
         )}
 
@@ -475,7 +500,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
 };
 
 /* ============================================================================
-   Mode 1: Interactive Draggable & Autonomous Pixel Pet Playground
+   Mode 1: Pet Playground with Damped Spring Squash-and-Stretch Physics
    ============================================================================ */
 function renderInteractivePetStage(
   ctx: CanvasRenderingContext2D,
@@ -492,6 +517,11 @@ function renderInteractivePetStage(
     y: number;
     vx: number;
     vy: number;
+    scaleX: number;
+    scaleY: number;
+    scaleVx: number;
+    scaleVy: number;
+    tilt: number;
     dragging: boolean;
     facingLeft: boolean;
     pose: PetPose;
@@ -513,31 +543,45 @@ function renderInteractivePetStage(
     pet.initialized = true;
   }
 
-  // Clamp X if container resized
   pet.x = Math.max(10, Math.min(w - petW - 10, pet.x));
 
+  // Damped harmonic spring for squash-and-stretch (target 1.0 unless dragged)
+  const targetSX = pet.dragging ? 0.9 : 1.0;
+  const targetSY = pet.dragging ? 1.12 : 1.0;
+  const stiffness = 220;
+  const damping = 16;
+
+  pet.scaleVx += ((targetSX - pet.scaleX) * stiffness - pet.scaleVx * damping) * dt;
+  pet.scaleVy += ((targetSY - pet.scaleY) * stiffness - pet.scaleVy * damping) * dt;
+  pet.scaleX += pet.scaleVx * dt;
+  pet.scaleY += pet.scaleVy * dt;
+
   if (!pet.dragging) {
-    // Gravity & bounce when dropped from height
+    pet.tilt *= Math.exp(-10 * dt);
+
     if (pet.y < floorY - 1 || Math.abs(pet.vy) > 1) {
-      pet.vy += 980 * dt;
+      pet.vy += 1080 * dt;
       pet.x = Math.max(10, Math.min(w - petW - 10, pet.x + pet.vx * dt));
       pet.y += pet.vy * dt;
       if (pet.y >= floorY) {
         pet.y = floorY;
-        if (pet.vy > 130) {
-          // Soft landing dust puff!
+        if (pet.vy > 110) {
+          // Juicy squash on landing + dust particles
+          const impact = Math.min(0.28, pet.vy / 1200);
+          pet.scaleX = 1 + impact;
+          pet.scaleY = 1 - impact * 0.85;
           for (let i = 0; i < 4; i++) {
             particles.push({
               x: pet.x + petW * 0.5 + (Math.random() - 0.5) * 44,
               y: floorY + petH - 6,
-              vx: (Math.random() - 0.5) * 55,
-              vy: -12 - Math.random() * 20,
-              life: 0.65,
+              vx: (Math.random() - 0.5) * 58,
+              vy: -14 - Math.random() * 24,
+              life: 0.6,
               ch: i % 2 === 0 ? '·' : '.',
               color: p.muted,
             });
           }
-          pet.vy = -pet.vy * 0.22;
+          pet.vy = -pet.vy * 0.24;
           pet.vx *= 0.35;
         } else {
           pet.vy = 0;
@@ -549,8 +593,8 @@ function renderInteractivePetStage(
       pet.aiTimer -= dt;
       if (pet.aiTimer <= 0) {
         const roll = Math.random();
-        if (roll < 0.52) {
-          pet.vx = (Math.random() > 0.5 ? 1 : -1) * (34 + Math.random() * 26);
+        if (roll < 0.54) {
+          pet.vx = (Math.random() > 0.5 ? 1 : -1) * (36 + Math.random() * 24);
           pet.facingLeft = pet.vx < 0;
           pet.pose = 'walk1';
           pet.aiTimer = 1.8 + Math.random() * 2.5;
@@ -580,7 +624,7 @@ function renderInteractivePetStage(
     }
   }
 
-  // Subtle floor horizon line & ambient ground pebbles
+  // Horizon floor line
   const groundLineY = floorY + petH - 2;
   ctx.font = '500 11px "JetBrains Mono", ui-monospace, monospace';
   ctx.textBaseline = 'top';
@@ -588,40 +632,47 @@ function renderInteractivePetStage(
   const dashCount = Math.floor((w - 36) / 8);
   ctx.fillText('┄'.repeat(Math.max(10, dashCount)), 18, groundLineY);
 
-  // Subtle ground shadow directly underneath pet (shrinks when lifted high!)
+  // Dynamic height-aware ground shadow
   const heightAboveFloor = Math.max(0, floorY - pet.y);
-  const shadowScale = Math.max(0.35, 1 - heightAboveFloor / 180);
+  const shadowScale = Math.max(0.3, 1 - heightAboveFloor / 170);
   const shadowChars = Math.max(3, Math.round(9 * shadowScale));
   const shadowX = pet.x + (petW - shadowChars * 7) * 0.5;
-  ctx.globalAlpha = 0.35 * shadowScale;
+  ctx.globalAlpha = 0.32 * shadowScale;
   ctx.fillText('═'.repeat(shadowChars), shadowX, groundLineY);
   ctx.globalAlpha = 1;
 
-  // Choose active pose
   let pose: PetPose = pet.pose;
   if (pet.dragging) pose = 'drag';
   else if (now < pet.happyUntil) pose = 'happy';
   else if (Math.abs(pet.vx) > 2 && pet.y >= floorY - 2) {
-    pose = Math.floor(t * 6.5) % 2 === 0 ? 'walk1' : 'walk2';
+    pose = Math.floor(t * 7) % 2 === 0 ? 'walk1' : 'walk2';
   } else if (pet.pose !== 'sleep') {
     pose = 'idle';
   }
 
   const colors = getPetColors(species, theme);
   const matrix = buildPetMatrix(species, pose, t, pet.facingLeft);
-  drawPetHalfBlocks(ctx, matrix, pet.x, pet.y, charW, charH, colors);
 
-  // Sleeping zZz floaters
+  // Apply squash-and-stretch + gentle swing tilt around pet's bottom-center pivot
+  const pivotX = pet.x + petW * 0.5;
+  const pivotY = pet.y + petH;
+  ctx.save();
+  ctx.translate(pivotX, pivotY);
+  ctx.rotate(pet.tilt);
+  ctx.scale(pet.scaleX, pet.scaleY);
+  drawPetHalfBlocks(ctx, matrix, -petW * 0.5, -petH, charW, charH, colors);
+  ctx.restore();
+
   if (pose === 'sleep') {
-    ctx.fillStyle = p.accent;
+    ctx.fillStyle = p.fgSoft;
     ctx.font = '600 11px "JetBrains Mono", ui-monospace, monospace';
-    const zy = pet.y + 10 + Math.sin(t * 2.2) * 4;
+    const zy = pet.y + 8 + Math.sin(t * 2.2) * 4;
     ctx.fillText('zZz', pet.x + petW - 14, zy);
   }
 }
 
 /* ============================================================================
-   Mode 2: Fine 6-Stage Small-to-Large Growing Tree (Sakura / Pine / Ginkgo)
+   Mode 2: Smooth Continuous 6-Stage Monochrome Sumi-Ink Growing Tree
    ============================================================================ */
 function renderGrowingTree(
   ctx: CanvasRenderingContext2D,
@@ -631,7 +682,7 @@ function renderGrowingTree(
   p: Palette,
   species: TreeSpecies,
   theme: ThemeId,
-  growth: number,
+  smoothGrowth: number,
   pulse: number,
   waterAnim: number
 ) {
@@ -639,8 +690,8 @@ function renderGrowingTree(
   const cellH = 11.2;
   const cols = Math.floor(w / cellW);
   const rows = Math.floor((h - 32) / cellH);
-  const tc = getTreeColors(species, theme);
-  const { stage } = getTreeStageInfo(growth);
+  const tc = getMonoTreeShades(theme);
+  const { stage } = getTreeStageInfo(Math.round(smoothGrowth));
 
   const grid: { ch: string; color: string }[][] = Array.from({ length: rows }, () =>
     Array.from({ length: cols }, () => ({ ch: ' ', color: p.fg }))
@@ -657,15 +708,13 @@ function renderGrowingTree(
   const cx = Math.floor(cols * 0.5);
   const potY = rows - 3;
 
-  // Zen sand base line (from stage 3 onwards)
   if (stage >= 3) {
     for (let x = 4; x < cols - 4; x++) {
-      const ch = Math.sin(x * 0.34 + t * 0.4) > 0.15 ? '┄' : '·';
+      const ch = Math.sin(x * 0.34 + t * 0.45) > 0.15 ? '┄' : '·';
       put(x, potY + 1, ch, p.muted);
     }
   }
 
-  // Ceramic pot (scales gracefully from tiny seed cup to wide bonsai tray!)
   const potInnerW = stage <= 2 ? 9 : stage <= 4 ? 13 : 17;
   const potTop = `╭${'─'.repeat(potInnerW)}╮`;
   const potBot = `╰${'─'.repeat(Math.floor((potInnerW - 3) / 2))}◈${'─'.repeat(Math.ceil((potInnerW - 3) / 2) + 2)}╯`;
@@ -674,43 +723,40 @@ function renderGrowingTree(
     put(ps + i, potY, potTop[i], p.fgSoft);
     put(ps + i, potY + 1, potBot[i] || '╯', p.muted);
   }
-  // Moist soil inside rim
   for (let i = 1; i < potTop.length - 1; i++) {
     put(ps + i, potY, i % 2 === 0 ? '░' : '~', p.muted);
   }
 
-  const sway = Math.sin(t * 1.15) * 0.045 + pulse * Math.sin(t * 16) * 0.04;
+  // Smooth multi-harmonic natural wind breeze
+  const sway =
+    (Math.sin(t * 1.1) * 0.036 + Math.sin(t * 2.35 + 1.2) * 0.015) +
+    pulse * Math.sin(t * 14) * 0.035;
 
-  // Stage 1: Seed nestled in soil
   if (stage === 1) {
-    put(cx, potY - 1, '●', tc.leafPrimary);
+    put(cx, potY - 1, '●', tc.leafSecondary);
     put(cx - 1, potY, '╭', tc.trunk);
     put(cx + 1, potY, '╮', tc.trunk);
-    if (growth >= 2) {
-      put(cx, potY - 2, '╵', tc.leafSecondary);
+    if (smoothGrowth >= 1.5) {
+      put(cx, potY - 2, '╵', tc.leafPrimary);
     }
-  }
-  // Stage 2: Tender twin-leaf sprout
-  else if (stage === 2) {
-    const lean = Math.round(Math.sin(t * 1.8) * 0.6);
-    put(cx, potY - 1, '│', tc.leafPrimary);
-    put(cx, potY - 2, '│', tc.leafPrimary);
+  } else if (stage === 2) {
+    const lean = Math.round(Math.sin(t * 1.8) * 0.65);
+    put(cx, potY - 1, '│', tc.trunk);
+    put(cx, potY - 2, '│', tc.trunk);
     put(cx + lean, potY - 3, '│', tc.leafPrimary);
-    put(cx + lean - 2, potY - 4, '╭', tc.leafSecondary);
-    put(cx + lean - 1, potY - 4, '✿', tc.leafPrimary);
-    put(cx + lean + 1, potY - 4, '✿', tc.leafPrimary);
-    put(cx + lean + 2, potY - 4, '╮', tc.leafSecondary);
-    if (growth >= 5) {
-      put(cx + lean, potY - 5, '♣', tc.leafSecondary);
+    put(cx + lean - 2, potY - 4, '╭', tc.leafPrimary);
+    put(cx + lean - 1, potY - 4, '✿', tc.leafSecondary);
+    put(cx + lean + 1, potY - 4, '✿', tc.leafSecondary);
+    put(cx + lean + 2, potY - 4, '╮', tc.leafPrimary);
+    if (smoothGrowth >= 4.5) {
+      put(cx + lean, potY - 5, '♣', tc.leafPrimary);
     }
-  }
-  // Stages 3..6: Fine recursive multi-tier growing tree scaled proportionally to canvas height!
-  else {
+  } else {
+    // Continuous fluid growth interpolation across stages 3..6
+    const normG = Math.max(0, Math.min(1, (smoothGrowth - 6) / 20));
     const depthByStage = stage === 3 ? 3 : stage === 4 ? 4 : 5;
-    const baseLenByStage =
-      stage === 3 ? 4.4 : stage === 4 ? 5.8 : stage === 5 ? 7.0 : 8.0;
-    const canopyScale =
-      stage === 3 ? 0.85 : stage === 4 ? 1.12 : stage === 5 ? 1.35 : 1.55;
+    const baseLen = 4.2 + normG * 4.0;
+    const canopyScale = 0.8 + normG * 0.78;
 
     const foliageGlyphs =
       species === 'pine'
@@ -732,7 +778,7 @@ function renderGrowingTree(
       const steps = Math.max(2, Math.round(len));
 
       for (let s = 0; s < steps; s++) {
-        const a = angle + sway * (depthByStage - depth + 1) * 0.55;
+        const a = angle + sway * (depthByStage - depth + 1) * 0.58;
         bx += Math.cos(a) * 1.15;
         by += Math.sin(a) * 0.72;
         const g =
@@ -772,25 +818,23 @@ function renderGrowingTree(
       }
     };
 
-    drawBranch(cx - (stage >= 5 ? 1 : 0), potY - 0.6, -Math.PI / 2 + 0.12, baseLenByStage, depthByStage, 9);
+    drawBranch(cx - (stage >= 5 ? 1 : 0), potY - 0.6, -Math.PI / 2 + 0.12, baseLen, depthByStage, 9);
 
-    // Drifting petals / leaves on mature stages 4..6
-    const petalCount = stage === 4 ? 4 : stage === 5 ? 9 : 15;
+    const petalCount = stage === 4 ? 5 : stage === 5 ? 10 : 16;
     for (let i = 0; i < petalCount; i++) {
-      const px = ((i * 37 + t * (2.6 + (i % 3) * 0.7)) % (cols - 4)) + 2;
-      const py = ((i * 19 + t * 1.2 + Math.sin(t * 1.6 + i) * 1.4) % (rows - 4)) + 1;
+      const px = ((i * 37 + t * (2.6 + (i % 3) * 0.65)) % (cols - 4)) + 2;
+      const py = ((i * 19 + t * 1.15 + Math.sin(t * 1.5 + i) * 1.3) % (rows - 4)) + 1;
       const ch = i % 3 === 0 ? (species === 'pine' ? '·' : '✿') : '·';
       put(px, py, ch, i % 3 === 0 ? tc.petal : p.muted);
     }
   }
 
-  // Animated falling water droplets when watering!
   if (waterAnim > 0.05) {
     const dropProgress = 1 - waterAnim;
     for (let i = 0; i < 6; i++) {
       const dx = cx - 6 + i * 2.5 + Math.sin(i * 4) * 1.2;
       const dy = 2 + dropProgress * (potY - 3) + (i % 2) * 2;
-      put(dx, dy, i % 2 === 0 ? '│' : '·', p.accent);
+      put(dx, dy, i % 2 === 0 ? '│' : '·', p.fg);
     }
   }
 
@@ -808,7 +852,7 @@ function renderGrowingTree(
 }
 
 /* ============================================================================
-   Mode 3: Draggable 3D Shaded ASCII Torus
+   Mode 3: Draggable Inertia 3D Shaded Monochrome ASCII Torus
    ============================================================================ */
 function render3DTorus(
   ctx: CanvasRenderingContext2D,
@@ -831,8 +875,8 @@ function render3DTorus(
   const lumBuf = new Float32Array(total);
   const hasPixel = new Uint8Array(total);
 
-  const A = t * 0.62 + ptr.y * 0.45 + dragRotX + pulse * 0.7;
-  const B = t * 0.4 + ptr.x * 0.55 + dragRotY;
+  const A = t * 0.58 + ptr.y * 0.4 + dragRotX + pulse * 0.6;
+  const B = t * 0.38 + ptr.x * 0.5 + dragRotY;
   const cosA = Math.cos(A);
   const sinA = Math.sin(A);
   const cosB = Math.cos(B);
@@ -844,11 +888,11 @@ function render3DTorus(
   const scaleX = Math.min(cols * 0.42, rows * 0.78);
   const scaleY = scaleX * 0.6;
 
-  for (let theta = 0; theta < Math.PI * 2; theta += 0.075) {
+  for (let theta = 0; theta < Math.PI * 2; theta += 0.07) {
     const costheta = Math.cos(theta);
     const sintheta = Math.sin(theta);
 
-    for (let phi = 0; phi < Math.PI * 2; phi += 0.038) {
+    for (let phi = 0; phi < Math.PI * 2; phi += 0.036) {
       const cosphi = Math.cos(phi);
       const sinphi = Math.sin(phi);
 
@@ -882,7 +926,7 @@ function render3DTorus(
     }
   }
 
-  const ramp = '·.:-=+*#%@';
+  const ramp = ' ·.:-=+*#%@';
   ctx.font = '600 10.5px "JetBrains Mono", ui-monospace, monospace';
   ctx.textBaseline = 'top';
 
@@ -893,9 +937,10 @@ function render3DTorus(
 
       const normL = Math.max(0, Math.min(1, (lumBuf[idx] + 0.38) / 1.68));
       const ch = ramp[Math.min(ramp.length - 1, Math.floor(normL * ramp.length))];
+      if (ch === ' ') continue;
 
       if (normL > 0.78) ctx.fillStyle = p.accent;
-      else if (normL > 0.42) ctx.fillStyle = p.fg;
+      else if (normL > 0.45) ctx.fillStyle = p.fgSoft;
       else ctx.fillStyle = p.muted;
 
       ctx.fillText(ch, x * cellW + 2, y * cellH + 2);

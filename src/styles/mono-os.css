@@ -17,33 +17,33 @@
 }
 
 .mono-os-root {
-  /* Theme 1: 墨夜 (Void — Pure Monochrome Ink + Subtle Emerald Shimmer) */
-  --mo-bg: #090a0c;
-  --mo-sidebar-bg: #0d0f12;
-  --mo-surface: #12151a;
-  --mo-surface-hover: #181c23;
-  --mo-surface-elevated: #161a21;
-  --mo-border: rgba(255, 255, 255, 0.075);
-  --mo-border-strong: rgba(255, 255, 255, 0.15);
-  --mo-fg: #edf0f5;
-  --mo-fg-soft: #98a2b3;
-  --mo-muted: #5b6475;
-  --mo-accent: #4cc38a;
-  --mo-accent-fg: #08120d;
-  --mo-accent-soft: rgba(76, 195, 138, 0.12);
-  --mo-accent-glow: rgba(76, 195, 138, 0.22);
-  --mo-primary-bg: #f0f2f5;
-  --mo-primary-fg: #0b0d11;
-  --mo-success: #4cc38a;
-  --mo-danger: #e56b6f;
+  /* Theme 1: 黑 (Pure Noir Monochrome) */
+  --mo-bg: #070707;
+  --mo-sidebar-bg: #0b0b0b;
+  --mo-surface: #111111;
+  --mo-surface-hover: #181818;
+  --mo-surface-elevated: #151515;
+  --mo-border: rgba(255, 255, 255, 0.085);
+  --mo-border-strong: rgba(255, 255, 255, 0.2);
+  --mo-fg: #f5f5f5;
+  --mo-fg-soft: #a0a0a0;
+  --mo-muted: #5c5c5c;
+  --mo-accent: #ffffff;
+  --mo-accent-fg: #070707;
+  --mo-accent-soft: rgba(255, 255, 255, 0.1);
+  --mo-accent-glow: rgba(255, 255, 255, 0.18);
+  --mo-primary-bg: #ffffff;
+  --mo-primary-fg: #070707;
+  --mo-success: #e5e5e5;
+  --mo-danger: #d4d4d4;
   --mo-heat-0: rgba(255, 255, 255, 0.045);
-  --mo-heat-1: rgba(76, 195, 138, 0.2);
-  --mo-heat-2: rgba(76, 195, 138, 0.42);
-  --mo-heat-3: rgba(76, 195, 138, 0.68);
-  --mo-heat-4: #4cc38a;
+  --mo-heat-1: rgba(255, 255, 255, 0.18);
+  --mo-heat-2: rgba(255, 255, 255, 0.38);
+  --mo-heat-3: rgba(255, 255, 255, 0.66);
+  --mo-heat-4: #ffffff;
   --mo-radius: 10px;
   --mo-radius-sm: 6px;
-  --mo-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px -16px rgba(0, 0, 0, 0.65);
+  --mo-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -16px rgba(0, 0, 0, 0.72);
   --mo-font-sans: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
   --mo-font-mono: 'JetBrains Mono', 'Maple Mono NF CN', 'Cascadia Mono', ui-monospace, monospace;
 
@@ -63,60 +63,32 @@
   user-select: none;
 }
 
-/* Theme 2: 霜白 (Paper — Crisp Gallery Alabaster + Carbon Ink + Muted Cobalt) */
+/* Theme 2: 白 (Pure Chalk / Swiss Archival Print) */
 .mono-os-root[data-theme='paper'] {
-  --mo-bg: #f7f8fa;
-  --mo-sidebar-bg: #f0f2f5;
+  --mo-bg: #f5f5f5;
+  --mo-sidebar-bg: #eeeeee;
   --mo-surface: #ffffff;
-  --mo-surface-hover: #f8f9fb;
+  --mo-surface-hover: #f9f9f9;
   --mo-surface-elevated: #ffffff;
-  --mo-border: rgba(17, 20, 26, 0.08);
-  --mo-border-strong: rgba(17, 20, 26, 0.16);
-  --mo-fg: #111318;
-  --mo-fg-soft: #4e5666;
-  --mo-muted: #8a92a3;
-  --mo-accent: #3b6ce8;
+  --mo-border: rgba(0, 0, 0, 0.08);
+  --mo-border-strong: rgba(0, 0, 0, 0.19);
+  --mo-fg: #0a0a0a;
+  --mo-fg-soft: #525252;
+  --mo-muted: #8a8a8a;
+  --mo-accent: #0a0a0a;
   --mo-accent-fg: #ffffff;
-  --mo-accent-soft: rgba(59, 108, 232, 0.09);
-  --mo-accent-glow: rgba(59, 108, 232, 0.16);
-  --mo-primary-bg: #14171f;
+  --mo-accent-soft: rgba(0, 0, 0, 0.075);
+  --mo-accent-glow: rgba(0, 0, 0, 0.12);
+  --mo-primary-bg: #0a0a0a;
   --mo-primary-fg: #ffffff;
-  --mo-success: #1f8a5b;
-  --mo-danger: #d9434e;
-  --mo-heat-0: rgba(17, 20, 26, 0.05);
-  --mo-heat-1: rgba(59, 108, 232, 0.2);
-  --mo-heat-2: rgba(59, 108, 232, 0.42);
-  --mo-heat-3: rgba(59, 108, 232, 0.68);
-  --mo-heat-4: #3b6ce8;
-  --mo-shadow: 0 1px 2px rgba(17, 20, 26, 0.03), 0 8px 24px -16px rgba(17, 20, 26, 0.08);
-}
-
-/* Theme 3: 松烟 (Sage — Calm Nordic Forest Charcoal + Celadon Mist) */
-.mono-os-root[data-theme='amber'] {
-  --mo-bg: #101311;
-  --mo-sidebar-bg: #141815;
-  --mo-surface: #191e1b;
-  --mo-surface-hover: #202723;
-  --mo-surface-elevated: #1d231f;
-  --mo-border: rgba(226, 235, 228, 0.08);
-  --mo-border-strong: rgba(226, 235, 228, 0.17);
-  --mo-fg: #e6ece7;
-  --mo-fg-soft: #9aa89e;
-  --mo-muted: #5f6d63;
-  --mo-accent: #8ab896;
-  --mo-accent-fg: #101311;
-  --mo-accent-soft: rgba(138, 184, 150, 0.13);
-  --mo-accent-glow: rgba(138, 184, 150, 0.2);
-  --mo-primary-bg: #e6ece7;
-  --mo-primary-fg: #101311;
-  --mo-success: #8ab896;
-  --mo-danger: #df7575;
-  --mo-heat-0: rgba(230, 236, 231, 0.05);
-  --mo-heat-1: rgba(138, 184, 150, 0.22);
-  --mo-heat-2: rgba(138, 184, 150, 0.45);
-  --mo-heat-3: rgba(138, 184, 150, 0.7);
-  --mo-heat-4: #8ab896;
-  --mo-shadow: 0 1px 2px rgba(0, 0, 0, 0.36), 0 14px 34px -16px rgba(0, 0, 0, 0.72);
+  --mo-success: #262626;
+  --mo-danger: #404040;
+  --mo-heat-0: rgba(0, 0, 0, 0.045);
+  --mo-heat-1: rgba(0, 0, 0, 0.17);
+  --mo-heat-2: rgba(0, 0, 0, 0.38);
+  --mo-heat-3: rgba(0, 0, 0, 0.66);
+  --mo-heat-4: #0a0a0a;
+  --mo-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px -16px rgba(0, 0, 0, 0.09);
 }
 
 /* Optional subtle CRT optical scanline */
@@ -236,6 +208,7 @@
 
 .mo-nav-item {
   appearance: none;
+  position: relative;
   width: 100%;
   text-align: left;
   border: 1px solid transparent;
@@ -250,20 +223,31 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  transition: all 140ms ease;
+  transition: color 140ms ease;
 }
 
 .mo-nav-item:hover {
-  background: var(--mo-surface);
   color: var(--mo-fg);
 }
 
 .mo-nav-item.active {
-  background: var(--mo-surface-elevated);
-  border-color: var(--mo-border);
   color: var(--mo-fg);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.mo-nav-active-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--mo-radius-sm);
+  background: var(--mo-surface-elevated);
+  border: 1px solid var(--mo-border-strong);
+  z-index: 0;
+}
+
+.mo-nav-left,
+.mo-nav-badge {
+  position: relative;
+  z-index: 1;
 }
 
 .mo-nav-left {
@@ -442,6 +426,7 @@
 
 .mo-seg-btn {
   appearance: none;
+  position: relative;
   border: none;
   border-radius: 4px;
   background: transparent;
@@ -449,9 +434,9 @@
   font-family: var(--mo-font-sans);
   font-size: 11.5px;
   font-weight: 500;
-  padding: 4px 10px;
+  padding: 4px 11px;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: color 140ms ease;
 }
 
 .mo-seg-btn:hover {
@@ -459,10 +444,23 @@
 }
 
 .mo-seg-btn.active {
-  background: var(--mo-bg);
   color: var(--mo-fg);
   font-weight: 600;
+}
+
+.mo-seg-active-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: var(--mo-bg);
+  border: 1px solid var(--mo-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  z-index: 0;
+}
+
+.mo-seg-label {
+  position: relative;
+  z-index: 1;
 }
 
 .mo-icon-btn {

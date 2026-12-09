@@ -3,13 +3,13 @@
 > 融合现代极简排版与生成式 ASCII 艺术美学的 **Obsidian 一站式个人生活与知识工作台**。
 
 <p align="center">
-  <img src="./docs/preview-dark.png" alt="blok 墨夜主题" width="100%" />
+  <img src="./docs/preview-dark.png" alt="blok 纯黑主题" width="100%" />
 </p>
 
 <details>
-  <summary>查看「霜白」浅色主题预览</summary>
+  <summary>查看「纯白」浅色主题预览</summary>
   <p align="center">
-    <img src="./docs/preview-light.png" alt="blok 霜白主题" width="100%" />
+    <img src="./docs/preview-light.png" alt="blok 纯白主题" width="100%" />
   </p>
 </details>
 

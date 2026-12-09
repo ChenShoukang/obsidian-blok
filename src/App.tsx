@@ -1,3 +1,4 @@
+import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion/react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingPet } from './components/FloatingPet';
 import { SEED_VAULT } from './data/seedData';
@@ -46,10 +47,16 @@ const NAV_ITEMS: { id: ModuleId; idx: string; label: string }[] = [
 ];
 
 const THEME_TABS: { id: ThemeId; label: string }[] = [
-  { id: 'void', label: '墨夜' },
-  { id: 'paper', label: '霜白' },
-  { id: 'amber', label: '松烟' },
+  { id: 'void', label: '黑' },
+  { id: 'paper', label: '白' },
 ];
+
+const SNAPPY_SPRING = {
+  type: 'spring' as const,
+  stiffness: 460,
+  damping: 34,
+  mass: 0.75,
+};
 
 const POMODORO_PRESETS = [15, 25, 45];
 
@@ -390,11 +397,9 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
     } else if (cmd.startsWith('/待办 ')) {
       addTodo(cmd.slice(4).trim());
       setActiveModule('overview');
-    } else if (cmd === '/霜白') {
+    } else if (cmd === '/白' || cmd === '/霜白') {
       setTheme('paper');
-    } else if (cmd === '/松烟') {
-      setTheme('amber');
-    } else if (cmd === '/墨夜') {
+    } else if (cmd === '/黑' || cmd === '/墨夜') {
       setTheme('void');
     } else if (cmd === '/番茄') {
       setPomoRunning((v) => !v);
@@ -441,47 +446,58 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const pomoPct = Math.round((1 - pomoLeft / Math.max(1, pomoDuration)) * 100);
 
   return (
-    <div className="mono-os-root" data-theme={theme} data-crt={crt ? 'true' : 'false'}>
-      <div className="mo-shell">
-        {/* Clean Left Navigation Rail */}
-        <aside className="mo-sidebar">
-          <div>
-            <div className="mo-brand-bar">
-              <div className="mo-brand">
-                <span className="mo-brand-dot" />
-                <span>blok</span>
+    <MotionConfig reducedMotion="user">
+      <div className="mono-os-root" data-theme={theme === 'paper' ? 'paper' : 'void'} data-crt={crt ? 'true' : 'false'}>
+        <div className="mo-shell">
+          {/* Clean Left Navigation Rail */}
+          <aside className="mo-sidebar">
+            <div>
+              <div className="mo-brand-bar">
+                <div className="mo-brand">
+                  <span className="mo-brand-dot" />
+                  <span>blok</span>
+                </div>
+                <span className="mo-vault-pill">
+                  <span className="mo-spinner">{SPINNER_FRAMES[spinnerIdx]}</span>
+                  {adapter.vaultName}
+                </span>
               </div>
-              <span className="mo-vault-pill">
-                <span className="mo-spinner">{SPINNER_FRAMES[spinnerIdx]}</span>
-                {adapter.vaultName}
-              </span>
-            </div>
 
-            <nav className="mo-nav-list">
-              {NAV_ITEMS.map((item) => {
-                const badge =
-                  item.id === 'review' && dueCount > 0
-                    ? String(dueCount)
-                    : item.id === 'clips' && unreadClips > 0
-                      ? String(unreadClips)
-                      : null;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`mo-nav-item ${activeModule === item.id ? 'active' : ''}`}
-                    onClick={() => setActiveModule(item.id)}
-                  >
-                    <span className="mo-nav-left">
-                      <span className="mo-nav-idx">{item.idx}</span>
-                      <span>{item.label}</span>
-                    </span>
-                    {badge && <span className="mo-nav-badge">{badge}</span>}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+              <LayoutGroup id="blok-sidebar-nav">
+                <nav className="mo-nav-list">
+                  {NAV_ITEMS.map((item) => {
+                    const isActive = activeModule === item.id;
+                    const badge =
+                      item.id === 'review' && dueCount > 0
+                        ? String(dueCount)
+                        : item.id === 'clips' && unreadClips > 0
+                          ? String(unreadClips)
+                          : null;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`mo-nav-item ${isActive ? 'active' : ''}`}
+                        onClick={() => setActiveModule(item.id)}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="nav-active-pill"
+                            className="mo-nav-active-bg"
+                            transition={SNAPPY_SPRING}
+                          />
+                        )}
+                        <span className="mo-nav-left">
+                          <span className="mo-nav-idx">{item.idx}</span>
+                          <span>{item.label}</span>
+                        </span>
+                        {badge && <span className="mo-nav-badge">{badge}</span>}
+                      </button>
+                    );
+                  })}
+                </nav>
+              </LayoutGroup>
+            </div>
 
           <div className="mo-sidebar-footer">
             <div className="mo-pomo-widget">
@@ -535,7 +551,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
             <div className="mo-sidebar-meta">
               <span>{memos.length + shelf.length + clips.length} 篇归档</span>
-              <span>v0.4</span>
+              <span>v0.5</span>
             </div>
           </div>
         </aside>
@@ -558,18 +574,30 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                 <span className="mo-kbd">⌘K</span>
               </button>
 
-              <div className="mo-segmented" role="group" aria-label="主题切换">
-                {THEME_TABS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`mo-seg-btn ${theme === t.id ? 'active' : ''}`}
-                    onClick={() => setTheme(t.id)}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+              <LayoutGroup id="blok-theme-switch">
+                <div className="mo-segmented" role="group" aria-label="黑白主题切换">
+                  {THEME_TABS.map((t) => {
+                    const isActive = (theme === 'paper' ? 'paper' : 'void') === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`mo-seg-btn ${isActive ? 'active' : ''}`}
+                        onClick={() => setTheme(t.id)}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="theme-pill"
+                            className="mo-seg-active-bg"
+                            transition={SNAPPY_SPRING}
+                          />
+                        )}
+                        <span className="mo-seg-label">{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </LayoutGroup>
 
               <button
                 type="button"
@@ -582,100 +610,110 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
           </header>
 
           <main className="mo-main" ref={mainRef}>
-            {activeModule === 'overview' && (
-              <OverviewModule
-                theme={theme}
-                memos={memos}
-                shelf={shelf}
-                clips={clips}
-                cards={reviewCards}
-                todos={todos}
-                homeBlocks={state.homeBlocks}
-                onUpdateHomeBlocks={updateHomeBlocks}
-                onResetHomeBlocks={resetHomeBlocks}
-                companionMode={companionMode}
-                setCompanionMode={setCompanionMode}
-                petSpecies={state.petSpecies}
-                setPetSpecies={setPetSpecies}
-                treeSpecies={state.treeSpecies}
-                setTreeSpecies={setTreeSpecies}
-                floatingPet={state.floatingPet}
-                onToggleFloatingPet={toggleFloatingPet}
-                growthPoints={growthPoints}
-                onGrow={() => setState((s) => ({ ...s, growthPoints: s.growthPoints + 1 }))}
-                onResetGrowth={resetGrowth}
-                onQuickMemo={(text) => addMemo(text, '☀')}
-                onAddTodo={addTodo}
-                onToggleTodo={toggleTodo}
-                onDeleteTodo={deleteTodo}
-                onNavigate={setActiveModule}
-                pinOracleToHome={state.pinOracleToHome}
-                onTogglePinOracle={togglePinOracle}
-                byokConfig={state.byokConfig}
-                onByokChange={setByokConfig}
-                oracleMessages={oracleMessages}
-                setOracleMessages={setOracleMessages}
-              />
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeModule}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -5 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeModule === 'overview' && (
+                  <OverviewModule
+                    theme={theme}
+                    memos={memos}
+                    shelf={shelf}
+                    clips={clips}
+                    cards={reviewCards}
+                    todos={todos}
+                    homeBlocks={state.homeBlocks}
+                    onUpdateHomeBlocks={updateHomeBlocks}
+                    onResetHomeBlocks={resetHomeBlocks}
+                    companionMode={companionMode}
+                    setCompanionMode={setCompanionMode}
+                    petSpecies={state.petSpecies}
+                    setPetSpecies={setPetSpecies}
+                    treeSpecies={state.treeSpecies}
+                    setTreeSpecies={setTreeSpecies}
+                    floatingPet={state.floatingPet}
+                    onToggleFloatingPet={toggleFloatingPet}
+                    growthPoints={growthPoints}
+                    onGrow={() => setState((s) => ({ ...s, growthPoints: s.growthPoints + 1 }))}
+                    onResetGrowth={resetGrowth}
+                    onQuickMemo={(text) => addMemo(text, '☀')}
+                    onAddTodo={addTodo}
+                    onToggleTodo={toggleTodo}
+                    onDeleteTodo={deleteTodo}
+                    onNavigate={setActiveModule}
+                    pinOracleToHome={state.pinOracleToHome}
+                    onTogglePinOracle={togglePinOracle}
+                    byokConfig={state.byokConfig}
+                    onByokChange={setByokConfig}
+                    oracleMessages={oracleMessages}
+                    setOracleMessages={setOracleMessages}
+                  />
+                )}
 
-            {activeModule === 'stream' && (
-              <StreamModule memos={memos} onAddMemo={addMemo} onDeleteMemo={deleteMemo} />
-            )}
+                {activeModule === 'stream' && (
+                  <StreamModule memos={memos} onAddMemo={addMemo} onDeleteMemo={deleteMemo} />
+                )}
 
-            {activeModule === 'shelf' && (
-              <ShelfModule
-                theme={theme}
-                shelf={shelf}
-                posterMode={posterMode}
-                setPosterMode={setPosterMode}
-                onAddShelfItem={addShelfItem}
-              />
-            )}
+                {activeModule === 'shelf' && (
+                  <ShelfModule
+                    theme={theme}
+                    shelf={shelf}
+                    posterMode={posterMode}
+                    setPosterMode={setPosterMode}
+                    onAddShelfItem={addShelfItem}
+                  />
+                )}
 
-            {activeModule === 'clips' && (
-              <ClipsModule
-                clips={clips}
-                feeds={feeds}
-                fetchText={adapter.fetchText}
-                onAddClip={addClip}
-                onToggleRead={toggleClipRead}
-                onDeleteClip={deleteClip}
-                onAddFeed={addFeed}
-                onDeleteFeed={deleteFeed}
-                onConvertToCard={convertClipToCard}
-              />
-            )}
+                {activeModule === 'clips' && (
+                  <ClipsModule
+                    clips={clips}
+                    feeds={feeds}
+                    fetchText={adapter.fetchText}
+                    onAddClip={addClip}
+                    onToggleRead={toggleClipRead}
+                    onDeleteClip={deleteClip}
+                    onAddFeed={addFeed}
+                    onDeleteFeed={deleteFeed}
+                    onConvertToCard={convertClipToCard}
+                  />
+                )}
 
-            {activeModule === 'review' && (
-              <ReviewModule
-                cards={reviewCards}
-                memos={memos}
-                onUpdateCard={updateReviewCard}
-                onAddCard={addReviewCard}
-                onDeleteCard={deleteReviewCard}
-              />
-            )}
+                {activeModule === 'review' && (
+                  <ReviewModule
+                    cards={reviewCards}
+                    memos={memos}
+                    onUpdateCard={updateReviewCard}
+                    onAddCard={addReviewCard}
+                    onDeleteCard={deleteReviewCard}
+                  />
+                )}
 
-            {activeModule === 'vault' && (
-              <VaultModule
-                seedEntries={SEED_VAULT}
-                persistedBlob={state.encryptedVault}
-                onBlobChange={handleVaultBlobChange}
-              />
-            )}
+                {activeModule === 'vault' && (
+                  <VaultModule
+                    seedEntries={SEED_VAULT}
+                    persistedBlob={state.encryptedVault}
+                    onBlobChange={handleVaultBlobChange}
+                  />
+                )}
 
-            {activeModule === 'oracle' && (
-              <OracleModule
-                memos={memos}
-                shelf={shelf}
-                config={state.byokConfig}
-                onConfigChange={setByokConfig}
-                messages={oracleMessages}
-                setMessages={setOracleMessages}
-                pinnedOnHome={state.pinOracleToHome}
-                onTogglePinHome={togglePinOracle}
-              />
-            )}
+                {activeModule === 'oracle' && (
+                  <OracleModule
+                    memos={memos}
+                    shelf={shelf}
+                    config={state.byokConfig}
+                    onConfigChange={setByokConfig}
+                    messages={oracleMessages}
+                    setMessages={setOracleMessages}
+                    pinnedOnHome={state.pinOracleToHome}
+                    onTogglePinHome={togglePinOracle}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
           </main>
         </div>
       </div>
@@ -701,71 +739,94 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
         />
       )}
 
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 24,
-            right: 24,
-            zIndex: 600,
-            padding: '9px 16px',
-            borderRadius: '8px',
-            background: 'var(--mo-fg)',
-            color: 'var(--mo-bg)',
-            fontSize: 12.5,
-            fontWeight: 600,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
-          }}
-        >
-          {toast}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast}
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96 }}
+            transition={SNAPPY_SPRING}
+            style={{
+              position: 'fixed',
+              bottom: 24,
+              right: 24,
+              zIndex: 600,
+              padding: '9px 16px',
+              borderRadius: '8px',
+              background: 'var(--mo-fg)',
+              color: 'var(--mo-bg)',
+              fontSize: 12.5,
+              fontWeight: 600,
+              boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
+            }}
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      {cmdOpen && (
-        <div className="mo-overlay" onClick={() => setCmdOpen(false)}>
-          <div className="mo-modal" onClick={(e) => e.stopPropagation()}>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                executeCommand(cmdInput);
-              }}
-              style={{ padding: 14 }}
+      <AnimatePresence>
+        {cmdOpen && (
+          <motion.div
+            className="mo-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
+            onClick={() => setCmdOpen(false)}
+          >
+            <motion.div
+              className="mo-modal"
+              initial={{ opacity: 0, y: -12, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={SNAPPY_SPRING}
+              onClick={(e) => e.stopPropagation()}
             >
-              <input
-                className="mo-input"
-                autoFocus
-                placeholder="输入命令（/待办 ...、/记 ...）或直接回车记闪念..."
-                value={cmdInput}
-                onChange={(e) => setCmdInput(e.target.value)}
-              />
-            </form>
-            <div className="mo-cmd-list">
-              {[
-                { cmd: '/墨夜', desc: '切换至墨夜极简暗色主题' },
-                { cmd: '/霜白', desc: '切换至霜白画廊浅色主题' },
-                { cmd: '/松烟', desc: '切换至松烟低饱和灰绿主题' },
-                { cmd: '/番茄', desc: '开始 / 暂停番茄专注' },
-                { cmd: '/影音', desc: '前往书影音游收藏' },
-                { cmd: '/阅读', desc: '前往文章收藏与订阅' },
-                { cmd: '/复习', desc: '开始 FSRS 间隔复习' },
-                { cmd: '/密码本', desc: '前往加密密码本' },
-                { cmd: '/助手', desc: '前往 AI 助手与复盘' },
-                { cmd: '/主页助手', desc: '切换主页内嵌 AI 助手显隐' },
-              ].map((item) => (
-                <button
-                  key={item.cmd}
-                  type="button"
-                  className="mo-cmd-item"
-                  onClick={() => executeCommand(item.cmd)}
-                >
-                  <strong className="mo-mono">{item.cmd}</strong>
-                  <span className="mo-muted">{item.desc}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  executeCommand(cmdInput);
+                }}
+                style={{ padding: 14 }}
+              >
+                <input
+                  className="mo-input"
+                  autoFocus
+                  placeholder="输入命令（/待办 ...、/记 ...）或直接回车记闪念..."
+                  value={cmdInput}
+                  onChange={(e) => setCmdInput(e.target.value)}
+                />
+              </form>
+              <div className="mo-cmd-list">
+                {[
+                  { cmd: '/黑', desc: '切换至纯黑主题' },
+                  { cmd: '/白', desc: '切换至纯白主题' },
+                  { cmd: '/番茄', desc: '开始 / 暂停番茄专注' },
+                  { cmd: '/影音', desc: '前往书影音游收藏' },
+                  { cmd: '/阅读', desc: '前往文章收藏与订阅' },
+                  { cmd: '/复习', desc: '开始 FSRS 间隔复习' },
+                  { cmd: '/密码本', desc: '前往加密密码本' },
+                  { cmd: '/助手', desc: '前往 AI 助手与复盘' },
+                  { cmd: '/主页助手', desc: '切换主页内嵌 AI 助手显隐' },
+                ].map((item) => (
+                  <button
+                    key={item.cmd}
+                    type="button"
+                    className="mo-cmd-item"
+                    onClick={() => executeCommand(item.cmd)}
+                  >
+                    <strong className="mo-mono">{item.cmd}</strong>
+                    <span className="mo-muted">{item.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 };
