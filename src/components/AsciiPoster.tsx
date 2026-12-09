@@ -85,12 +85,20 @@ export const AsciiPoster: React.FC<AsciiPosterProps> = ({ item, mode, theme }) =
 
     const applyFilter = () => {
       const palette = POSTER_THEMES[theme];
-      if (mode === 'raw') {
-        styledCtx.drawImage(rawCanvas, 0, 0);
-      } else if (mode === 'ascii') {
-        renderAsciiMatrix(rawCtx, styledCtx, W, H, palette);
-      } else {
-        renderBayerHalftone(rawCtx, styledCtx, W, H, palette);
+      try {
+        if (mode === 'raw') {
+          styledCtx.drawImage(rawCanvas, 0, 0);
+        } else if (mode === 'ascii') {
+          renderAsciiMatrix(rawCtx, styledCtx, W, H, palette);
+        } else {
+          renderBayerHalftone(rawCtx, styledCtx, W, H, palette);
+        }
+      } catch {
+        // Fallback if an external URL lacks CORS headers in browser preview
+        drawProceduralPoster(rawCtx, W, H, item.posterSeed, item.title);
+        if (mode === 'ascii') renderAsciiMatrix(rawCtx, styledCtx, W, H, palette);
+        else if (mode === 'dither') renderBayerHalftone(rawCtx, styledCtx, W, H, palette);
+        else styledCtx.drawImage(rawCanvas, 0, 0);
       }
     };
 
@@ -104,6 +112,10 @@ export const AsciiPoster: React.FC<AsciiPosterProps> = ({ item, mode, theme }) =
         rawCtx.fillStyle = '#111';
         rawCtx.fillRect(0, 0, W, H);
         rawCtx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        applyFilter();
+      };
+      img.onerror = () => {
+        drawProceduralPoster(rawCtx, W, H, item.posterSeed, item.title);
         applyFilter();
       };
       img.src = item.customImageUrl;

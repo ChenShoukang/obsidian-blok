@@ -1,4 +1,4 @@
-import { LayoutGroup, motion } from 'motion/react';
+import { LayoutGroup, m } from 'motion/react';
 import React, { useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
 import { AsciiPoster } from '../components/AsciiPoster';
@@ -10,13 +10,22 @@ interface ShelfModuleProps {
   shelf: ShelfItem[];
   posterMode: PosterRenderMode;
   setPosterMode: (mode: PosterRenderMode) => void;
+  fetchImageAsDataUrl?: (url: string) => Promise<string | undefined>;
   onAddShelfItem: (item: ShelfItem) => void;
+  onUpdateShelfItem: (item: ShelfItem) => void;
+  onDeleteShelfItem: (id: string) => void;
 }
 
 const STATUS_CN: Record<MediaStatus, string> = {
   active: '进行中',
   done: '已完成',
   wishlist: '想看/想玩',
+};
+
+const NEXT_STATUS: Record<MediaStatus, MediaStatus> = {
+  wishlist: 'active',
+  active: 'done',
+  done: 'wishlist',
 };
 
 const CAT_CN: Record<MediaCategory, string> = {
@@ -36,24 +45,26 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
   shelf,
   posterMode,
   setPosterMode,
+  fetchImageAsDataUrl,
   onAddShelfItem,
+  onUpdateShelfItem,
+  onDeleteShelfItem,
 }) => {
   const [catFilter, setCatFilter] = useState<'all' | MediaCategory>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | MediaStatus>('all');
   const [showAdd, setShowAdd] = useState(false);
+  const [editingItem, setEditingItem] = useState<ShelfItem | null>(null);
   const [shareItem, setShareItem] = useState<ShelfItem | null>(null);
   const [copiedCard, setCopiedCard] = useState(false);
 
-  // Online lookup state (inspired by Ryot / bz)
   const [lookupQuery, setLookupQuery] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupHits, setLookupHits] = useState<MediaSearchHit[]>([]);
   const [lookupErr, setLookupErr] = useState('');
 
-  // Form state
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
-  const [year, setYear] = useState('2026');
+  const [year, setYear] = useState(String(new Date().getFullYear()));
   const [category, setCategory] = useState<MediaCategory>('cinema');
   const [status, setStatus] = useState<MediaStatus>('done');
   const [rating, setRating] = useState(5);
@@ -77,6 +88,36 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
   );
   const maxHours = Math.max(1, ...games.map((g) => g.hoursPlayed || 0));
 
+  const resetForm = () => {
+    setEditingItem(null);
+    setTitle('');
+    setSubtitle('');
+    setYear(String(new Date().getFullYear()));
+    setCategory('cinema');
+    setStatus('done');
+    setRating(5);
+    setHoursInput('');
+    setReview('');
+    setCustomImageUrl(undefined);
+    setLookupQuery('');
+    setLookupHits([]);
+    setLookupErr('');
+  };
+
+  const openEdit = (item: ShelfItem) => {
+    setEditingItem(item);
+    setTitle(item.title);
+    setSubtitle(item.subtitle);
+    setYear(item.year);
+    setCategory(item.category);
+    setStatus(item.status);
+    setRating(item.rating);
+    setHoursInput(item.hoursPlayed ? String(item.hoursPlayed) : '');
+    setReview(item.review);
+    setCustomImageUrl(item.customImageUrl);
+    setShowAdd(true);
+  };
+
   const handleOnlineSearch = async () => {
     if (!lookupQuery.trim()) return;
     setLookupLoading(true);
@@ -92,13 +133,22 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
     }
   };
 
-  const applyHit = (hit: MediaSearchHit) => {
+  const applyHit = async (hit: MediaSearchHit) => {
     setTitle(hit.title);
     setSubtitle(hit.subtitle);
     setYear(hit.year);
     setCategory(hit.category);
-    if (hit.coverUrl) setCustomImageUrl(hit.coverUrl);
     setLookupHits([]);
+
+    if (hit.coverUrl) {
+      // Cache cover as CORS-safe local DataURL when running inside Obsidian
+      if (fetchImageAsDataUrl) {
+        const localDataUrl = await fetchImageAsDataUrl(hit.coverUrl);
+        setCustomImageUrl(localDataUrl || hit.coverUrl);
+      } else {
+        setCustomImageUrl(hit.coverUrl);
+      }
+    }
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -113,42 +163,70 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const parsedHours = category === 'game' ? Number(hoursInput) || 10 : undefined;
-    const newItem: ShelfItem = {
-      id: `s-${Date.now()}`,
-      title: title.trim(),
-      subtitle: subtitle.trim() || '个人收藏',
-      category,
-      status,
-      rating,
-      year: year.trim() || '2026',
-      review: review.trim() || '已收纳入库。',
-      progressLabel:
-        category === 'game'
-          ? `${(parsedHours || 0).toFixed(1)} 小时`
-          : category === 'book'
-            ? status === 'done'
-              ? '已读完'
-              : '在读'
-            : status === 'done'
-              ? '看过'
-              : '想看',
-      hoursPlayed: parsedHours,
-      posterSeed: category === 'book' ? 'design' : category === 'game' ? 'disco' : 'dune',
-      customImageUrl,
-    };
-    onAddShelfItem(newItem);
-    setTitle('');
-    setSubtitle('');
-    setReview('');
-    setHoursInput('');
-    setCustomImageUrl(undefined);
-    setLookupQuery('');
-    setLookupHits([]);
+    const parsedHours = category === 'game' ? Number(hoursInput) || 0 : undefined;
+    const progressLabel =
+      category === 'game'
+        ? `${(parsedHours || 0).toFixed(1)} 小时 · ${STATUS_CN[status]}`
+        : category === 'book'
+          ? status === 'done'
+            ? '已读完'
+            : status === 'active'
+              ? '在读'
+              : '想读'
+          : status === 'done'
+            ? '看过'
+            : status === 'active'
+              ? '在看'
+              : '想看';
+
+    if (editingItem) {
+      onUpdateShelfItem({
+        ...editingItem,
+        title: title.trim(),
+        subtitle: subtitle.trim() || '个人收藏',
+        category,
+        status,
+        rating,
+        year: year.trim() || String(new Date().getFullYear()),
+        review: review.trim() || '已收纳入库。',
+        progressLabel,
+        hoursPlayed: parsedHours,
+        customImageUrl,
+      });
+    } else {
+      onAddShelfItem({
+        id: `s-${Date.now()}`,
+        title: title.trim(),
+        subtitle: subtitle.trim() || '个人收藏',
+        category,
+        status,
+        rating,
+        year: year.trim() || String(new Date().getFullYear()),
+        review: review.trim() || '已收纳入库。',
+        progressLabel,
+        hoursPlayed: parsedHours,
+        posterSeed: category === 'book' ? 'design' : category === 'game' ? 'disco' : 'dune',
+        customImageUrl,
+      });
+    }
+
+    resetForm();
     setShowAdd(false);
+  };
+
+  const cycleStatus = (item: ShelfItem) => {
+    const nextStatus = NEXT_STATUS[item.status];
+    onUpdateShelfItem({
+      ...item,
+      status: nextStatus,
+      progressLabel:
+        item.category === 'game' && item.hoursPlayed
+          ? `${item.hoursPlayed.toFixed(1)} 小时 · ${STATUS_CN[nextStatus]}`
+          : STATUS_CN[nextStatus],
+    });
   };
 
   const buildAsciiReviewCard = (item: ShelfItem): string => {
@@ -179,23 +257,23 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <LayoutGroup id="blok-poster-mode">
               <div className="mo-segmented">
-                {RENDER_TABS.map((m) => {
-                  const active = posterMode === m.id;
+                {RENDER_TABS.map((tab) => {
+                  const active = posterMode === tab.id;
                   return (
                     <button
-                      key={m.id}
+                      key={tab.id}
                       type="button"
                       className={`mo-seg-btn ${active ? 'active' : ''}`}
-                      onClick={() => setPosterMode(m.id)}
+                      onClick={() => setPosterMode(tab.id)}
                     >
                       {active && (
-                        <motion.span
+                        <m.span
                           layoutId="poster-mode-pill"
                           className="mo-seg-active-bg"
                           transition={{ type: 'spring', stiffness: 460, damping: 34 }}
                         />
                       )}
-                      <span className="mo-seg-label">{m.label}</span>
+                      <span className="mo-seg-label">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -204,7 +282,15 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
             <button
               type="button"
               className="mo-btn mo-btn-sm mo-btn-primary"
-              onClick={() => setShowAdd((v) => !v)}
+              onClick={() => {
+                if (showAdd) {
+                  setShowAdd(false);
+                  resetForm();
+                } else {
+                  resetForm();
+                  setShowAdd(true);
+                }
+              }}
             >
               {showAdd ? '收起' : '+ 新增 / 检索'}
             </button>
@@ -258,81 +344,83 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
               gap: 12,
             }}
           >
-            {/* Online Metadata Auto-Search */}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <select
-                className="mo-select"
-                style={{ width: 110 }}
-                value={category}
-                onChange={(e) => setCategory(e.target.value as MediaCategory)}
-              >
-                <option value="cinema">观影</option>
-                <option value="book">读书</option>
-                <option value="game">游戏</option>
-              </select>
-              <input
-                className="mo-input"
-                style={{ flex: 1, minWidth: 200 }}
-                placeholder={`在线检索${CAT_CN[category]}自动填充海报与信息...`}
-                value={lookupQuery}
-                onChange={(e) => setLookupQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void handleOnlineSearch();
-                  }
-                }}
-              />
-              <button
-                type="button"
-                className="mo-btn"
-                disabled={lookupLoading}
-                onClick={() => void handleOnlineSearch()}
-              >
-                {lookupLoading ? '检索中...' : '在线匹配 ⌕'}
-              </button>
-            </div>
-
-            {lookupErr && <div className="mo-muted" style={{ fontSize: 11.5 }}>{lookupErr}</div>}
-
-            {lookupHits.length > 0 && (
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-                  gap: 8,
-                }}
-              >
-                {lookupHits.map((hit, i) => (
+            {!editingItem && (
+              <>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <select
+                    className="mo-select"
+                    style={{ width: 110 }}
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as MediaCategory)}
+                  >
+                    <option value="cinema">观影</option>
+                    <option value="book">读书</option>
+                    <option value="game">游戏</option>
+                  </select>
+                  <input
+                    className="mo-input"
+                    style={{ flex: 1, minWidth: 200 }}
+                    placeholder={`在线检索${CAT_CN[category]}自动填充海报与信息...`}
+                    value={lookupQuery}
+                    onChange={(e) => setLookupQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleOnlineSearch();
+                      }
+                    }}
+                  />
                   <button
-                    key={i}
                     type="button"
                     className="mo-btn"
-                    style={{
-                      justifyContent: 'space-between',
-                      textAlign: 'left',
-                      padding: '8px 10px',
-                      fontWeight: 400,
-                    }}
-                    onClick={() => applyHit(hit)}
+                    disabled={lookupLoading}
+                    onClick={() => void handleOnlineSearch()}
                   >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {hit.title}
-                      </div>
-                      <div className="mo-muted" style={{ fontSize: 10.5 }}>
-                        {hit.subtitle} · {hit.year}
-                      </div>
-                    </div>
-                    <span className="mo-accent">+</span>
+                    {lookupLoading ? '检索中...' : '在线匹配 ⌕'}
                   </button>
-                ))}
-              </div>
+                </div>
+
+                {lookupErr && <div className="mo-muted" style={{ fontSize: 11.5 }}>{lookupErr}</div>}
+
+                {lookupHits.length > 0 && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                      gap: 8,
+                    }}
+                  >
+                    {lookupHits.map((hit, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        className="mo-btn"
+                        style={{
+                          justifyContent: 'space-between',
+                          textAlign: 'left',
+                          padding: '8px 10px',
+                          fontWeight: 400,
+                        }}
+                        onClick={() => void applyHit(hit)}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {hit.title}
+                          </div>
+                          <div className="mo-muted" style={{ fontSize: 10.5 }}>
+                            {hit.subtitle} · {hit.year}
+                          </div>
+                        </div>
+                        <span className="mo-accent">+</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
 
-            {/* Entry Details Form */}
             <form
-              onSubmit={handleCreate}
+              onSubmit={handleSubmit}
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
@@ -417,7 +505,7 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   {customImageUrl && <span className="mo-accent">✓ 封面已就绪</span>}
                   <button type="submit" className="mo-btn mo-btn-primary">
-                    保存入库 ↵
+                    {editingItem ? '更新条目 ↵' : '保存入库 ↵'}
                   </button>
                 </div>
               </div>
@@ -483,7 +571,7 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
             <div className="mo-poster-info">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                 <div className="mo-poster-title">{item.title}</div>
-                <span className="mo-accent" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                <span className="mo-accent mo-mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
                   {'★'.repeat(item.rating)}
                   {'☆'.repeat(5 - item.rating)}
                 </span>
@@ -498,21 +586,47 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
                   justifyContent: 'space-between',
                   alignItems: 'center',
                   paddingTop: 8,
-                  borderTop: '1px dashed var(--mo-border)',
+                  borderTop: '1px solid var(--mo-border)',
                   marginTop: 4,
+                  gap: 6,
                 }}
               >
-                <span className="mo-pill">{STATUS_CN[item.status]}</span>
                 <button
                   type="button"
-                  className="mo-btn mo-btn-sm mo-btn-ghost"
-                  onClick={() => {
-                    setShareItem(item);
-                    setCopiedCard(false);
-                  }}
+                  className="mo-pill"
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => cycleStatus(item)}
+                  title="点击切换状态"
                 >
-                  生成字符卡 ↗
+                  {STATUS_CN[item.status]}
                 </button>
+                <div style={{ display: 'flex', gap: 2 }}>
+                  <button
+                    type="button"
+                    className="mo-btn mo-btn-sm mo-btn-ghost"
+                    onClick={() => openEdit(item)}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    className="mo-btn mo-btn-sm mo-btn-ghost"
+                    onClick={() => {
+                      setShareItem(item);
+                      setCopiedCard(false);
+                    }}
+                  >
+                    卡片
+                  </button>
+                  <button
+                    type="button"
+                    className="mo-btn mo-btn-sm mo-btn-ghost"
+                    onClick={() => onDeleteShelfItem(item.id)}
+                    title="删除"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
             </div>
           </article>
@@ -525,17 +639,18 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
             <div className="mo-box-header">
               <span>◈ 字符评鉴卡</span>
               <button type="button" className="mo-btn mo-btn-sm" onClick={() => setShareItem(null)}>
-                关闭 [×]
+                关闭
               </button>
             </div>
             <div className="mo-box-body">
               <pre
-                className="mo-selectable"
+                className="mo-selectable mo-mono"
                 style={{
                   margin: 0,
                   padding: 14,
                   background: 'var(--mo-bg)',
                   border: '1px solid var(--mo-border)',
+                  borderRadius: 'var(--mo-radius-sm)',
                   fontSize: 12,
                   lineHeight: 1.5,
                   overflowX: 'auto',

@@ -1,14 +1,28 @@
 import React, { useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
-import { ByokConfig, MemoItem, OracleMessage, ShelfItem } from '../types';
+import {
+  ByokConfig,
+  ClipItem,
+  MemoItem,
+  OracleMessage,
+  ReviewCard,
+  ShelfItem,
+  TodoItem,
+} from '../types';
+import { getIsoWeekAndYearProgress } from '../utils/dateMetrics';
+import { isCardDue } from '../utils/fsrs';
 
 interface OracleModuleProps {
   memos: MemoItem[];
   shelf: ShelfItem[];
+  todos: TodoItem[];
+  clips: ClipItem[];
+  cards: ReviewCard[];
   config: ByokConfig;
   onConfigChange: (next: ByokConfig) => void;
   messages: OracleMessage[];
-  setMessages: React.Dispatch<React.SetStateAction<OracleMessage[]>>;
+  setMessages: (updater: OracleMessage[] | ((prev: OracleMessage[]) => OracleMessage[])) => void;
+  onClearMessages: () => void;
   compact?: boolean;
   pinnedOnHome?: boolean;
   onTogglePinHome?: () => void;
@@ -18,10 +32,14 @@ interface OracleModuleProps {
 export const OracleModule: React.FC<OracleModuleProps> = ({
   memos,
   shelf,
+  todos,
+  clips,
+  cards,
   config,
   onConfigChange,
   messages,
   setMessages,
+  onClearMessages,
   compact = false,
   pinnedOnHome = true,
   onTogglePinHome,
@@ -32,31 +50,36 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
   const [streaming, setStreaming] = useState(false);
 
   const synthesizeLocalReply = (prompt: string): { text: string; citations: string[] } => {
+    const { isoWeek } = getIsoWeekAndYearProgress();
     const topTags = Array.from(new Set(memos.flatMap((m) => m.tags))).slice(0, 5);
     const totalHours = shelf.reduce((acc, s) => acc + (s.hoursPlayed || 0), 0);
     const topRated = shelf.filter((s) => s.rating === 5).map((s) => `《${s.title}》`);
     const latestMemo = memos[0];
+    const pendingTodos = todos.filter((t) => !t.done);
+    const dueCards = cards.filter((c) => isCardDue(c)).length;
+    const unreadClips = clips.filter((c) => !c.read).length;
 
     if (prompt.includes('周报') || prompt.includes('复盘')) {
       return {
         text: [
           '╭──────────────────────────────────────────────╮',
-          '│  个人周报 · 2026 年第 50 周                  │',
+          `│  个人周报 · ${new Date().getFullYear()} 年第 ${String(isoWeek).padStart(2, '0')} 周                  │`,
           '╰──────────────────────────────────────────────╯',
           '',
-          '一、高频主题',
-          `    本周累计记录 ${memos.length} 条笔记，主要标签：${topTags.map((t) => `#${t}`).join(' ')}。`,
-          `    最近一条思考：「${latestMemo?.content.slice(0, 44) || '持续沉淀中'}…」`,
+          '一、记录与主题',
+          `    累计记录 ${memos.length} 条笔记，高频标签：${topTags.map((t) => `#${t}`).join(' ') || '暂无'}。`,
+          `    最新思考：「${latestMemo?.content.slice(0, 44) || '持续沉淀中'}…」`,
           '',
-          '二、书影音与娱乐',
-          `    · 累计归档 ${shelf.length} 部作品，五星偏爱：${topRated.slice(0, 3).join('、') || '暂无'}`,
-          `    · 游戏累计游玩：${totalHours.toFixed(1)} 小时`,
+          '二、阅读、复习与影音',
+          `    · 书影音游：${shelf.length} 部（五星偏爱：${topRated.slice(0, 3).join('、') || '暂无'}，游戏 ${totalHours.toFixed(1)}h）`,
+          `    · 未读文章：${unreadClips} 篇 · 待复习卡片：${dueCards} 张`,
           '',
-          '三、下周待办建议',
-          '    [ ] 梳理 12 月卷中的读书随笔，提炼为长期笔记',
-          '    [ ] 继续推进《设计心理学》剩余章节',
+          '三、待推进事项',
+          ...(pendingTodos.length > 0
+            ? pendingTodos.slice(0, 3).map((t) => `    [ ] ${t.text}`)
+            : ['    [✓] 今日待办已全部清空']),
         ].join('\n'),
-        citations: ['[[2026-12.md]]', '[[设计心理学]]', '[[极乐迪斯科]]'],
+        citations: ['[[笔记]]', '[[待办]]', '[[影音]]'],
       };
     }
 
@@ -65,7 +88,7 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
         text: [
           '◈ 书影音游偏好分析',
           '',
-          `五星高分集中于：${topRated.join(' / ')}。`,
+          `五星高分集中于：${topRated.join(' / ') || '暂无评分记录'}。`,
           '· 风格特征：偏爱强世界观建筑感、克制氛围与深度文本叙事。',
           '· 延伸片单与书单：',
           '  1. [观影] 《降临》',
@@ -80,21 +103,23 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
       text: [
         `◈ 笔记库检索 · 「${prompt}」`,
         '',
-        `最相关记录位于 ${latestMemo?.volume || '2026-12'}.md：`,
+        `最相关记录位于 ${latestMemo?.volume || '当前卷'}.md：`,
         `> ${latestMemo?.content || '暂无记录'}`,
+        '',
+        `当前还有 ${pendingTodos.length} 项未完成待办、${dueCards} 张到期复习卡与 ${unreadClips} 篇未读阅读。`,
       ].join('\n'),
-      citations: ['[[2026-12.md]]', '[[2026-11.md]]'],
+      citations: ['[[笔记]]', '[[阅读]]', '[[复习]]'],
     };
   };
 
-  const streamReply = (fullText: string, citations: string[]) => {
+  const streamSimulatedReply = (fullText: string, citations: string[]) => {
     const id = `a-${Date.now()}`;
     const timestamp = new Date().toTimeString().slice(0, 8);
     setMessages((prev) => [...prev, { id, role: 'assistant', content: '', citations, timestamp }]);
 
     let idx = 0;
     const timer = window.setInterval(() => {
-      idx += 7;
+      idx += 8;
       const slice = fullText.slice(0, idx);
       setMessages((prev) =>
         prev.map((m) => (m.id === id ? { ...m, content: slice } : m))
@@ -103,7 +128,7 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
         window.clearInterval(timer);
         setStreaming(false);
       }
-    }, 18);
+    }, 16);
   };
 
   const handleSend = async (promptText?: string) => {
@@ -121,12 +146,20 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
     setStreaming(true);
 
     if (config.apiKey.trim()) {
+      const assistantId = `a-${Date.now()}`;
+      const timestamp = new Date().toTimeString().slice(0, 8);
+
       try {
         const contextSummary = [
-          '近期笔记：',
+          '【近期笔记】',
           ...memos.slice(0, 8).map((m) => `- [${m.createdAt.slice(0, 10)}] ${m.content}`),
-          '书影音游：',
-          ...shelf.map((s) => `- [${s.category}] ${s.title} (${s.rating}星): ${s.review}`),
+          '【今日待办】',
+          ...todos.map((t) => `- [${t.done ? 'x' : ' '}] ${t.text}`),
+          '【书影音游】',
+          ...shelf.slice(0, 8).map((s) => `- [${s.category}] ${s.title} (${s.rating}星): ${s.review}`),
+          '【阅读收藏】',
+          ...clips.slice(0, 5).map((c) => `- [${c.read ? '已读' : '未读'}] ${c.title}: ${c.excerpt}`),
+          `【复习队列】共 ${cards.length} 张卡，今日待复习 ${cards.filter((c) => isCardDue(c)).length} 张。`,
         ].join('\n');
 
         const res = await fetch(`${config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
@@ -137,11 +170,12 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
           },
           body: JSON.stringify({
             model: config.model || 'gpt-4o-mini',
+            stream: true,
             messages: [
               {
                 role: 'system',
                 content:
-                  '你是个人知识库助手，请用简洁、克制的中文纯文本风格回答，结合以下个人笔记数据。\n\n' +
+                  '你是个人知识库助手，请用简洁、克制的中文纯文本风格回答，结合以下个人实时数据。\n\n' +
                   contextSummary,
               },
               { role: 'user', content: q },
@@ -150,19 +184,68 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
         });
 
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const contentType = res.headers.get('content-type') || '';
+        setMessages((prev) => [
+          ...prev,
+          { id: assistantId, role: 'assistant', content: '', citations: [`[[${config.model}]]`], timestamp },
+        ]);
+
+        // True SSE streaming parser
+        if (contentType.includes('text/event-stream') && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let fullReply = '';
+
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const payload = line.slice(5).trim();
+              if (payload === '[DONE]') continue;
+              try {
+                const json = JSON.parse(payload);
+                const delta = json?.choices?.[0]?.delta?.content;
+                if (typeof delta === 'string') {
+                  fullReply += delta;
+                  const snap = fullReply;
+                  setMessages((prev) =>
+                    prev.map((m) => (m.id === assistantId ? { ...m, content: snap } : m))
+                  );
+                }
+              } catch {
+                // Ignore partial JSON chunk
+              }
+            }
+          }
+          setStreaming(false);
+          return;
+        }
+
+        // Fallback if endpoint ignored stream:true and returned standard JSON
         const data = await res.json();
         const reply = data?.choices?.[0]?.message?.content || '无返回内容';
-        streamReply(reply, [`[[${config.model}]]`]);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantId ? { ...m, content: reply } : m))
+        );
+        setStreaming(false);
         return;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        streamReply(`接口请求失败（${msg}）`, ['[[错误]]']);
+        streamSimulatedReply(`接口请求失败（${msg}）`, ['[[错误]]']);
         return;
       }
     }
 
     const { text, citations } = synthesizeLocalReply(q);
-    streamReply(text, citations);
+    streamSimulatedReply(text, citations);
   };
 
   const card = (
@@ -181,6 +264,15 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
           >
             {showConfig ? '收起配置' : '配置'}
           </button>
+          {messages.length > 1 && (
+            <button
+              type="button"
+              className="mo-btn mo-btn-sm mo-btn-ghost"
+              onClick={onClearMessages}
+            >
+              清空
+            </button>
+          )}
           {compact && onExpandFull && (
             <button type="button" className="mo-btn mo-btn-sm" onClick={onExpandFull}>
               全屏 ↗
@@ -258,7 +350,7 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
             key={preset}
             type="button"
             className="mo-tag"
-            onClick={() => handleSend(preset)}
+            onClick={() => void handleSend(preset)}
             disabled={streaming}
           >
             ▸ {preset}
@@ -295,7 +387,7 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          handleSend();
+          void handleSend();
         }}
         style={{ display: 'flex', gap: 8, marginTop: 12 }}
       >

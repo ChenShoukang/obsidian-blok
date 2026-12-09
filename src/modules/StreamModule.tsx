@@ -5,7 +5,9 @@ import { MemoItem } from '../types';
 interface StreamModuleProps {
   memos: MemoItem[];
   onAddMemo: (content: string, mood: MemoItem['mood']) => void;
+  onUpdateMemo: (id: string, content: string, mood: MemoItem['mood']) => void;
   onDeleteMemo: (id: string) => void;
+  onSyncFromVault?: (volume: string) => Promise<void>;
 }
 
 const MOODS: { glyph: MemoItem['mood']; label: string }[] = [
@@ -20,12 +22,23 @@ function formatVolumeLabel(vol: string): string {
   return `${y} 年 ${Number(m)} 月卷`;
 }
 
-export const StreamModule: React.FC<StreamModuleProps> = ({ memos, onAddMemo, onDeleteMemo }) => {
+export const StreamModule: React.FC<StreamModuleProps> = ({
+  memos,
+  onAddMemo,
+  onUpdateMemo,
+  onDeleteMemo,
+  onSyncFromVault,
+}) => {
   const [draft, setDraft] = useState('');
   const [mood, setMood] = useState<MemoItem['mood']>('☀');
   const [activeTag, setActiveTag] = useState<string>('全部');
   const [query, setQuery] = useState('');
   const [showRawModal, setShowRawModal] = useState(false);
+
+  // Inline editing state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState('');
+  const [editMood, setEditMood] = useState<MemoItem['mood']>('☀');
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -55,17 +68,18 @@ export const StreamModule: React.FC<StreamModuleProps> = ({ memos, onAddMemo, on
     return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [filtered]);
 
+  const latestVolume = groupedVolumes[0]?.[0] || new Date().toISOString().slice(0, 7);
+
   const obsidianMarkdown = useMemo(() => {
-    const latestVol = groupedVolumes[0]?.[0] || '2026-12';
-    const items = memos.filter((m) => m.volume === latestVol);
+    const items = memos.filter((m) => m.volume === latestVolume);
     const lines = [
       '---',
-      `title: ${formatVolumeLabel(latestVol)}`,
+      `title: ${formatVolumeLabel(latestVolume)}`,
       `entries: ${items.length}`,
       `updated: ${new Date().toISOString().slice(0, 10)}`,
       '---',
       '',
-      `# ${formatVolumeLabel(latestVol)}`,
+      `# ${formatVolumeLabel(latestVolume)}`,
       '',
       ...items.flatMap((m) => [
         `## ${m.createdAt.slice(0, 16).replace('T', ' ')} [${m.mood}]`,
@@ -77,7 +91,7 @@ export const StreamModule: React.FC<StreamModuleProps> = ({ memos, onAddMemo, on
       ]),
     ];
     return lines.join('\n');
-  }, [memos, groupedVolumes]);
+  }, [memos, latestVolume]);
 
   const handlePost = () => {
     if (!draft.trim()) return;
@@ -85,12 +99,24 @@ export const StreamModule: React.FC<StreamModuleProps> = ({ memos, onAddMemo, on
     setDraft('');
   };
 
+  const startEdit = (m: MemoItem) => {
+    setEditingId(m.id);
+    setEditDraft(m.content);
+    setEditMood(m.mood);
+  };
+
+  const commitEdit = () => {
+    if (!editingId || !editDraft.trim()) return;
+    onUpdateMemo(editingId, editDraft.trim(), editMood);
+    setEditingId(null);
+  };
+
   const handleDownloadMd = () => {
     const blob = new Blob([obsidianMarkdown], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `日记卷-${groupedVolumes[0]?.[0] || '2026-12'}.md`;
+    a.download = `日记卷-${latestVolume}.md`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -102,6 +128,15 @@ export const StreamModule: React.FC<StreamModuleProps> = ({ memos, onAddMemo, on
         glyph="✎"
         rightSlot={
           <div style={{ display: 'flex', gap: 6 }}>
+            {onSyncFromVault && (
+              <button
+                type="button"
+                className="mo-btn mo-btn-sm"
+                onClick={() => void onSyncFromVault(latestVolume)}
+              >
+                从库读取
+              </button>
+            )}
             <button type="button" className="mo-btn mo-btn-sm" onClick={() => setShowRawModal(true)}>
               查看源码
             </button>
@@ -201,32 +236,84 @@ export const StreamModule: React.FC<StreamModuleProps> = ({ memos, onAddMemo, on
                 ◈ {formatVolumeLabel(volume)}（{items.length} 条）
               </span>
             </div>
-            {items.map((m) => (
-              <article key={m.id} className="mo-memo-card">
-                <div className="mo-memo-meta">
-                  <span>
-                    <strong className="mo-accent">[{m.mood}]</strong>{' '}
-                    {m.createdAt.slice(0, 16).replace('T', ' ')}
-                  </span>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    {m.tags.map((t) => (
-                      <span key={t} className="mo-tag" onClick={() => setActiveTag(t)}>
-                        #{t}
-                      </span>
-                    ))}
-                    <button
-                      type="button"
-                      className="mo-btn mo-btn-sm mo-btn-ghost"
-                      onClick={() => onDeleteMemo(m.id)}
-                      title="删除"
-                    >
-                      [×]
-                    </button>
+            {items.map((m) => {
+              const isEditing = editingId === m.id;
+              return (
+                <article key={m.id} className="mo-memo-card">
+                  <div className="mo-memo-meta">
+                    <span>
+                      <strong className="mo-accent">[{m.mood}]</strong>{' '}
+                      {m.createdAt.slice(0, 16).replace('T', ' ')}
+                    </span>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      {m.tags.map((t) => (
+                        <span key={t} className="mo-tag" onClick={() => setActiveTag(t)}>
+                          #{t}
+                        </span>
+                      ))}
+                      {!isEditing && (
+                        <button
+                          type="button"
+                          className="mo-btn mo-btn-sm mo-btn-ghost"
+                          onClick={() => startEdit(m)}
+                        >
+                          编辑
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="mo-btn mo-btn-sm mo-btn-ghost"
+                        onClick={() => onDeleteMemo(m.id)}
+                        title="删除"
+                      >
+                        ×
+                      </button>
+                    </div>
                   </div>
-                </div>
-                <div className="mo-memo-content">{m.content}</div>
-              </article>
-            ))}
+
+                  {isEditing ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                      <textarea
+                        className="mo-textarea"
+                        rows={3}
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                            e.preventDefault();
+                            commitEdit();
+                          }
+                        }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {MOODS.map((md) => (
+                            <button
+                              key={md.glyph}
+                              type="button"
+                              className={`mo-icon-btn ${editMood === md.glyph ? 'active' : ''}`}
+                              onClick={() => setEditMood(md.glyph)}
+                            >
+                              {md.glyph}
+                            </button>
+                          ))}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button type="button" className="mo-btn mo-btn-sm" onClick={() => setEditingId(null)}>
+                            取消
+                          </button>
+                          <button type="button" className="mo-btn mo-btn-sm mo-btn-primary" onClick={commitEdit}>
+                            保存
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mo-memo-content">{m.content}</div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         ))
       )}
@@ -237,17 +324,18 @@ export const StreamModule: React.FC<StreamModuleProps> = ({ memos, onAddMemo, on
             <div className="mo-box-header">
               <span>◈ 月度卷册 Markdown</span>
               <button type="button" className="mo-btn mo-btn-sm" onClick={() => setShowRawModal(false)}>
-                关闭 [×]
+                关闭
               </button>
             </div>
             <div className="mo-box-body">
               <pre
-                className="mo-selectable"
+                className="mo-selectable mo-mono"
                 style={{
                   margin: 0,
                   padding: 12,
                   background: 'var(--mo-bg)',
                   border: '1px solid var(--mo-border)',
+                  borderRadius: 'var(--mo-radius-sm)',
                   maxHeight: '55vh',
                   overflow: 'auto',
                   fontSize: 12,

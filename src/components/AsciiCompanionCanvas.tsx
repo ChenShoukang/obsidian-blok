@@ -242,6 +242,8 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
           pulseRef.current,
           waterAnimRef.current
         );
+      } else if (floatingPet) {
+        renderPetOutRoamingScene(ctx, w, h, t, palette, petSpecies);
       } else {
         renderInteractivePetStage(
           ctx,
@@ -279,7 +281,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [mode, theme, growthPoints, petSpecies, treeSpecies]);
+  }, [mode, theme, growthPoints, petSpecies, treeSpecies, floatingPet]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -288,6 +290,10 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
     const palette = getMonoPalette(theme);
 
     if (mode === 'cat') {
+      if (floatingPet) {
+        onToggleFloatingPet();
+        return;
+      }
       const p = petRef.current;
       const petW = 122;
       const petH = 104;
@@ -491,13 +497,56 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
             (mode === 'bonsai'
               ? `阶段 ${stageInfo.stage}/6 · ${stageInfo.name}`
               : mode === 'cat'
-                ? '可拎起拖动'
+                ? floatingPet
+                  ? '点击召回小窝'
+                  : '可拎起拖动'
                 : '')}
         </span>
       </div>
     </div>
   );
 };
+
+/* ============================================================================
+   Mode 1b: Empty Cozy House Scene When Pet is Roaming Globally (No Duplicate!)
+   ============================================================================ */
+function renderPetOutRoamingScene(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  t: number,
+  p: Palette,
+  species: PetSpecies
+) {
+  const name = PET_LIST.find((item) => item.id === species)?.name || '宠物';
+  const lines = [
+    '        ╭─────────────╮        ',
+    '       ╱               ╲       ',
+    '      ╱_________________╲      ',
+    '      │    ╭───────╮    │      ',
+    '      │    │ ·   · │    │      ',
+    '      │    │       │    │      ',
+    '┄┄┄┄┄┄┴────┴───────┴────┴┄┄┄┄┄┄',
+  ];
+
+  ctx.font = '600 12px "JetBrains Mono", ui-monospace, monospace';
+  ctx.textBaseline = 'top';
+  const startY = Math.max(36, Math.floor((h - lines.length * 16) / 2) - 18);
+  const startX = Math.max(16, Math.floor((w - 220) / 2));
+
+  lines.forEach((line, i) => {
+    ctx.fillStyle = i === lines.length - 1 ? p.muted : p.fgSoft;
+    ctx.fillText(line, startX, startY + i * 16);
+  });
+
+  // Gentle breathing dot & caption
+  ctx.fillStyle = p.muted;
+  ctx.font = '500 11.5px "Inter", "Noto Sans SC", sans-serif';
+  const dots = '.'.repeat((Math.floor(t * 2) % 3) + 1);
+  const msg = `${name}正在页面底部漫步${dots}  点击此处召回`;
+  const textW = ctx.measureText(msg).width;
+  ctx.fillText(msg, Math.floor((w - textW) / 2), startY + lines.length * 16 + 14);
+}
 
 /* ============================================================================
    Mode 1: Pet Playground with Damped Spring Squash-and-Stretch Physics

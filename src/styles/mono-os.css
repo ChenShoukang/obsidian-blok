@@ -14,6 +14,7 @@
 .mono-os-root,
 .mono-os-root * {
   box-sizing: border-box;
+  accent-color: var(--mo-fg);
 }
 
 .mono-os-root {
@@ -726,29 +727,8 @@
 }
 
 /* ============================================================================
-   Hero Generative ASCII Stage (Overview Centerpiece)
+   Clock & Companion Typography Elements
    ============================================================================ */
-.mo-hero-stage {
-  position: relative;
-  border-radius: var(--mo-radius);
-  border: 1px solid var(--mo-border);
-  background: var(--mo-surface);
-  box-shadow: var(--mo-shadow);
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: 1fr 1.15fr;
-  height: 292px;
-}
-
-.mo-hero-left {
-  padding: 28px 28px 24px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 18px;
-  z-index: 2;
-}
-
 .mo-hero-eyebrow {
   display: inline-flex;
   align-items: center;
@@ -800,13 +780,6 @@
   margin-top: 10px;
   white-space: nowrap;
   overflow: hidden;
-}
-
-.mo-hero-right {
-  position: relative;
-  height: 292px;
-  border-left: 1px solid var(--mo-border);
-  background: var(--mo-bg);
 }
 
 .mo-canvas-wrap {
@@ -1399,18 +1372,6 @@
 
   .mo-stats-grid-4 {
     grid-template-columns: repeat(2, 1fr);
-  }
-
-  .mo-hero-stage,
-  .mo-two-col {
-    grid-template-columns: 1fr;
-    height: auto;
-  }
-
-  .mo-hero-right {
-    border-left: none;
-    border-top: 1px solid var(--mo-border);
-    height: 260px;
   }
 
   .mo-canvas-wrap {

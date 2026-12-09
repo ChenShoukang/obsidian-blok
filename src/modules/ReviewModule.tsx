@@ -30,6 +30,7 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
   const [showAdd, setShowAdd] = useState(false);
   const [showList, setShowList] = useState(false);
 
+  const [editingCard, setEditingCard] = useState<ReviewCard | null>(null);
   const [front, setFront] = useState('');
   const [back, setBack] = useState('');
   const [deck, setDeck] = useState('知识盒');
@@ -83,10 +84,28 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!front.trim() || !back.trim()) return;
-    onAddCard(front.trim(), back.trim(), deck.trim() || '知识盒');
+    if (editingCard) {
+      onUpdateCard({
+        ...editingCard,
+        front: front.trim(),
+        back: back.trim(),
+        deck: deck.trim() || '知识盒',
+      });
+      setEditingCard(null);
+    } else {
+      onAddCard(front.trim(), back.trim(), deck.trim() || '知识盒');
+    }
     setFront('');
     setBack('');
     setShowAdd(false);
+  };
+
+  const openEditCard = (card: ReviewCard) => {
+    setEditingCard(card);
+    setFront(card.front);
+    setBack(card.back);
+    setDeck(card.deck);
+    setShowAdd(true);
   };
 
   const handleImportLatestMemo = () => {
@@ -198,9 +217,23 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
               onChange={(e) => setBack(e.target.value)}
               required
             />
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              {editingCard && (
+                <button
+                  type="button"
+                  className="mo-btn"
+                  onClick={() => {
+                    setEditingCard(null);
+                    setFront('');
+                    setBack('');
+                    setShowAdd(false);
+                  }}
+                >
+                  取消
+                </button>
+              )}
               <button type="submit" className="mo-btn mo-btn-primary">
-                加入复习队列 ↵
+                {editingCard ? '保存修改 ↵' : '加入复习队列 ↵'}
               </button>
             </div>
           </form>
@@ -235,13 +268,22 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
                     <div style={{ fontWeight: 600, marginBottom: 4 }}>{c.front}</div>
                     <div className="mo-muted" style={{ fontSize: 12 }}>{c.back}</div>
                   </div>
-                  <button
-                    type="button"
-                    className="mo-btn mo-btn-sm mo-btn-ghost"
-                    onClick={() => onDeleteCard(c.id)}
-                  >
-                    [×]
-                  </button>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={() => openEditCard(c)}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={() => onDeleteCard(c.id)}
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
               );
             })}

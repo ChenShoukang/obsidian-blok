@@ -12,6 +12,7 @@ import {
   CompanionMode,
   HomeBlockConfig,
   MemoItem,
+  OracleMessage,
   PetSpecies,
   PosterRenderMode,
   ReviewCard,
@@ -21,6 +22,7 @@ import {
   TodoItem,
   TreeSpecies,
 } from '../types';
+import { EncryptedVaultBlob } from '../utils/cryptoVault';
 
 export const DEFAULT_HOME_BLOCKS: HomeBlockConfig[] = [
   { id: 'clock', span: 6, visible: true },
@@ -32,7 +34,16 @@ export const DEFAULT_HOME_BLOCKS: HomeBlockConfig[] = [
   { id: 'recent-shelf', span: 6, visible: false },
   { id: 'oracle', span: 12, visible: true },
 ];
-import { EncryptedVaultBlob } from '../utils/cryptoVault';
+
+export const INITIAL_ORACLE_MESSAGES: OracleMessage[] = [
+  {
+    id: 'init-1',
+    role: 'assistant',
+    timestamp: '就绪',
+    content: '◈ 已连接当前笔记库，可直接提问或点击上方快捷指令生成周报。',
+    citations: ['[[笔记]]', '[[影音]]', '[[待办]]'],
+  },
+];
 
 export interface PersistedState {
   theme: ThemeId;
@@ -54,6 +65,7 @@ export interface PersistedState {
   encryptedVault: EncryptedVaultBlob | null;
   vaultCount: number;
   byokConfig: ByokConfig;
+  oracleMessages: OracleMessage[];
   baseFolder: string;
 }
 
@@ -75,12 +87,13 @@ export const DEFAULT_PERSISTED_STATE: PersistedState = {
   feeds: SEED_FEEDS,
   reviewCards: SEED_REVIEW_CARDS,
   encryptedVault: null,
-  vaultCount: 4,
+  vaultCount: 0,
   byokConfig: {
     baseUrl: 'https://api.openai.com/v1',
     apiKey: '',
     model: 'gpt-4o-mini',
   },
+  oracleMessages: INITIAL_ORACLE_MESSAGES,
   baseFolder: 'Blok',
 };
 
@@ -90,7 +103,9 @@ export interface StorageAdapter {
   loadState: () => Promise<PersistedState>;
   saveState: (state: PersistedState) => Promise<void>;
   fetchText?: (url: string) => Promise<string>;
+  fetchImageAsDataUrl?: (url: string) => Promise<string | undefined>;
   syncMonthlyVolumeMd?: (volume: string, items: MemoItem[], baseFolder: string) => Promise<void>;
+  readMonthlyVolumeMd?: (volume: string, baseFolder: string) => Promise<MemoItem[]>;
   syncShelfIndexMd?: (shelf: ShelfItem[], baseFolder: string) => Promise<void>;
   syncClipsMd?: (clips: ClipItem[], baseFolder: string) => Promise<void>;
   syncReviewCardsMd?: (cards: ReviewCard[], baseFolder: string) => Promise<void>;
@@ -123,6 +138,60 @@ export function buildMonthlyVolumeMarkdown(volume: string, items: MemoItem[]): s
   return lines.join('\n');
 }
 
+/**
+ * Parses a Blok monthly volume Markdown file back into structured MemoItem entries
+ * for safe two-way sync with manual Obsidian edits.
+ */
+export function parseMonthlyVolumeMarkdown(markdown: string, volume: string): MemoItem[] {
+  const withoutFrontmatter = markdown.replace(/^---[\s\S]*?---\s*/, '');
+  const sections = withoutFrontmatter.split(/\n---\s*\n/);
+  const items: MemoItem[] = [];
+
+  sections.forEach((rawBlock, idx) => {
+    const headerMatch = rawBlock.match(/##\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s+\[([^\]]+)\]/);
+    if (!headerMatch) return;
+
+    const timestampRaw = headerMatch[1].replace(' ', 'T') + ':00';
+    const rawMood = headerMatch[2].trim();
+    const mood: MemoItem['mood'] =
+      rawMood === '☀' || rawMood === '☁' || rawMood === '✦' || rawMood === '☾'
+        ? rawMood
+        : '☀';
+
+    const bodyStart = (headerMatch.index ?? 0) + headerMatch[0].length;
+    const bodyLines = rawBlock
+      .slice(bodyStart)
+      .trim()
+      .split('\n')
+      .map((l) => l.trimEnd());
+
+    let tags: string[] = [];
+    const lastLine = bodyLines[bodyLines.length - 1] || '';
+    if (/^(#[\u4e00-\u9fa5A-Za-z0-9_-]+\s*)+$/.test(lastLine.trim())) {
+      tags = Array.from(lastLine.matchAll(/#([\u4e00-\u9fa5A-Za-z0-9_-]+)/g)).map((m) => m[1]);
+      bodyLines.pop();
+    }
+
+    const content = bodyLines.join('\n').trim();
+    if (!content) return;
+
+    if (tags.length === 0) {
+      tags = Array.from(content.matchAll(/#([\u4e00-\u9fa5A-Za-z0-9_-]+)/g)).map((m) => m[1]);
+    }
+
+    items.push({
+      id: `md-${volume}-${idx}-${timestampRaw}`,
+      content,
+      tags: tags.length > 0 ? Array.from(new Set(tags)) : ['日常'],
+      mood,
+      createdAt: timestampRaw,
+      volume,
+    });
+  });
+
+  return items;
+}
+
 export function buildShelfIndexMarkdown(shelf: ShelfItem[]): string {
   const catCn: Record<ShelfItem['category'], string> = {
     book: '读书',
@@ -153,13 +222,13 @@ export function buildShelfIndexMarkdown(shelf: ShelfItem[]): string {
 export function buildClipsMarkdown(clips: ClipItem[]): string {
   const lines = [
     '---',
-    'title: "剪藏与订阅归档"',
+    'title: "阅读与订阅归档"',
     'type: blok-clips',
     `count: ${clips.length}`,
     `updated: ${new Date().toISOString().slice(0, 10)}`,
     '---',
     '',
-    '# 剪藏与订阅归档',
+    '# 阅读与订阅归档',
     '',
     ...clips.flatMap((c) => [
       `## [${c.read ? 'x' : ' '}] ${c.title}`,
@@ -196,7 +265,34 @@ export function buildReviewCardsMarkdown(cards: ReviewCard[]): string {
   return lines.join('\n');
 }
 
-const STORAGE_KEY = 'blok-state-v5';
+export function mergeWithDefaults(parsed: Partial<PersistedState> | null): PersistedState {
+  if (!parsed) return { ...DEFAULT_PERSISTED_STATE };
+
+  // Reconcile homeBlocks so newly added block IDs are never missing
+  const savedBlocks = Array.isArray(parsed.homeBlocks) ? parsed.homeBlocks : DEFAULT_HOME_BLOCKS;
+  const knownIds = new Set(savedBlocks.map((b) => b.id));
+  const reconciledBlocks = [
+    ...savedBlocks,
+    ...DEFAULT_HOME_BLOCKS.filter((def) => !knownIds.has(def.id)),
+  ];
+
+  return {
+    ...DEFAULT_PERSISTED_STATE,
+    ...parsed,
+    theme: parsed.theme === 'paper' ? 'paper' : 'void',
+    homeBlocks: reconciledBlocks,
+    byokConfig: {
+      ...DEFAULT_PERSISTED_STATE.byokConfig,
+      ...(parsed.byokConfig || {}),
+    },
+    oracleMessages:
+      Array.isArray(parsed.oracleMessages) && parsed.oracleMessages.length > 0
+        ? parsed.oracleMessages
+        : INITIAL_ORACLE_MESSAGES,
+  };
+}
+
+const STORAGE_KEY = 'blok-state-v6';
 
 export function createBrowserStorageAdapter(): StorageAdapter {
   return {
@@ -206,15 +302,7 @@ export function createBrowserStorageAdapter(): StorageAdapter {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
         if (!raw) return { ...DEFAULT_PERSISTED_STATE };
-        const parsed = JSON.parse(raw);
-        return {
-          ...DEFAULT_PERSISTED_STATE,
-          ...parsed,
-          byokConfig: {
-            ...DEFAULT_PERSISTED_STATE.byokConfig,
-            ...(parsed.byokConfig || {}),
-          },
-        };
+        return mergeWithDefaults(JSON.parse(raw) as Partial<PersistedState>);
       } catch {
         return { ...DEFAULT_PERSISTED_STATE };
       }
@@ -223,7 +311,7 @@ export function createBrowserStorageAdapter(): StorageAdapter {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch {
-        // Ignore storage quota errors
+        // Ignore browser quota limit
       }
     },
   };

@@ -266,33 +266,3 @@ export const SEED_VAULT: VaultEntry[] = [
     updatedAt: '2026-12-09',
   },
 ];
-
-export function generateHeatmapData(extraToday: number): { date: string; count: number; level: 0 | 1 | 2 | 3 | 4 }[] {
-  const days = 364; // Full 52-week GitHub-style matrix (52 x 7)
-  const today = new Date('2026-12-09T12:00:00+08:00');
-  const result: { date: string; count: number; level: 0 | 1 | 2 | 3 | 4 }[] = [];
-
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    const iso = d.toISOString().slice(0, 10);
-
-    const hash = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
-    const rand = hash - Math.floor(hash);
-    let count = 0;
-    if (rand > 0.28) count = 1;
-    if (rand > 0.56) count = 2;
-    if (rand > 0.78) count = 4;
-    if (rand > 0.91) count = 7;
-
-    if (i === 0) {
-      count = Math.max(3, count) + extraToday;
-    }
-
-    const level: 0 | 1 | 2 | 3 | 4 =
-      count === 0 ? 0 : count === 1 ? 1 : count <= 3 ? 2 : count <= 5 ? 3 : 4;
-
-    result.push({ date: iso, count, level });
-  }
-  return result;
-}

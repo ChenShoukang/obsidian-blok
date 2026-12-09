@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
 import { VaultEntry } from '../types';
 import { decryptVaultData, EncryptedVaultBlob, encryptVaultData } from '../utils/cryptoVault';
@@ -9,7 +9,7 @@ interface VaultModuleProps {
   onBlobChange: (blob: EncryptedVaultBlob, count: number) => void;
 }
 
-const DEFAULT_PASS = 'blok2026';
+const AUTO_LOCK_SECONDS = 5 * 60; // 5-minute inactivity auto-lock
 
 const CAT_LABELS: Record<VaultEntry['category'], string> = {
   LOGIN: '账号密码',
@@ -38,36 +38,80 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
   const [encryptedBlob, setEncryptedBlob] = useState<EncryptedVaultBlob | null>(persistedBlob);
   const [unlocked, setUnlocked] = useState(false);
   const [entries, setEntries] = useState<VaultEntry[]>([]);
+  const [activePass, setActivePass] = useState('');
+
+  // Setup / Unlock form state
   const [passphrase, setPassphrase] = useState('');
-  const [activePass, setActivePass] = useState(DEFAULT_PASS);
+  const [confirmPass, setConfirmPass] = useState('');
+  const [includeSamples, setIncludeSamples] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [decryptAnim, setDecryptAnim] = useState<string | null>(null);
+
+  // Unlocked operations state
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showCipher, setShowCipher] = useState(false);
+  const [idleRemaining, setIdleRemaining] = useState(AUTO_LOCK_SECONDS);
+  const lastActivityRef = useRef<number>(Date.now());
 
+  // Add / Edit entry state
   const [showAdd, setShowAdd] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newCategory, setNewCategory] = useState<VaultEntry['category']>('LOGIN');
-  const [newUser, setNewUser] = useState('');
-  const [newSecret, setNewSecret] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formTitle, setFormTitle] = useState('');
+  const [formCategory, setFormCategory] = useState<VaultEntry['category']>('LOGIN');
+  const [formUser, setFormUser] = useState('');
+  const [formSecret, setFormSecret] = useState('');
+
+  // Change master password modal state
+  const [showChangePass, setShowChangePass] = useState(false);
+  const [oldPassInput, setOldPassInput] = useState('');
+  const [newPassInput, setNewPassInput] = useState('');
+  const [newPassConfirm, setNewPassConfirm] = useState('');
+  const [passStatus, setPassStatus] = useState('');
 
   useEffect(() => {
     if (persistedBlob) {
       setEncryptedBlob(persistedBlob);
-      return;
     }
-    let mounted = true;
-    encryptVaultData(JSON.stringify(seedEntries), DEFAULT_PASS).then((blob) => {
-      if (mounted) {
-        setEncryptedBlob(blob);
-        onBlobChange(blob, seedEntries.length);
-      }
-    });
-    return () => {
-      mounted = false;
+  }, [persistedBlob]);
+
+  const handleLock = () => {
+    setUnlocked(false);
+    setEntries([]);
+    setActivePass('');
+    setRevealedIds({});
+    setShowAdd(false);
+    setEditingId(null);
+    setShowChangePass(false);
+  };
+
+  // 5-minute idle auto-lock watchdog when unlocked
+  useEffect(() => {
+    if (!unlocked) return;
+    lastActivityRef.current = Date.now();
+    setIdleRemaining(AUTO_LOCK_SECONDS);
+
+    const bump = () => {
+      lastActivityRef.current = Date.now();
     };
-  }, [seedEntries, persistedBlob]);
+    window.addEventListener('pointerdown', bump);
+    window.addEventListener('keydown', bump);
+
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - lastActivityRef.current) / 1000);
+      const left = Math.max(0, AUTO_LOCK_SECONDS - elapsed);
+      setIdleRemaining(left);
+      if (left <= 0) {
+        handleLock();
+      }
+    }, 1000);
+
+    return () => {
+      window.removeEventListener('pointerdown', bump);
+      window.removeEventListener('keydown', bump);
+      window.clearInterval(timer);
+    };
+  }, [unlocked]);
 
   const runDecryptScramble = (onDone: () => void) => {
     const glyphs = '0123456789ABCDEF#@$%&*░▒▓';
@@ -75,63 +119,146 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
     const timer = window.setInterval(() => {
       step++;
       let noise = '';
-      for (let i = 0; i < 32; i++) {
+      for (let i = 0; i < 30; i++) {
         noise += glyphs[Math.floor(Math.random() * glyphs.length)];
       }
-      setDecryptAnim(`解密中 :: ${noise}`);
-      if (step >= 9) {
+      setDecryptAnim(`AES-256-GCM :: ${noise}`);
+      if (step >= 8) {
         window.clearInterval(timer);
         setDecryptAnim(null);
         onDone();
       }
-    }, 35);
+    }, 32);
+  };
+
+  const persistEntries = async (nextList: VaultEntry[], pass: string) => {
+    const blob = await encryptVaultData(JSON.stringify(nextList), pass);
+    setEncryptedBlob(blob);
+    setEntries(nextList);
+    onBlobChange(blob, nextList.length);
+  };
+
+  const handleInitVault = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (passphrase.length < 6) {
+      setErrorMsg('主密码至少需要 6 位字符');
+      return;
+    }
+    if (passphrase !== confirmPass) {
+      setErrorMsg('两次输入的主密码不一致');
+      return;
+    }
+    const initialList = includeSamples ? seedEntries : [];
+    const chosenPass = passphrase;
+    await persistEntries(initialList, chosenPass);
+    runDecryptScramble(() => {
+      setActivePass(chosenPass);
+      setUnlocked(true);
+      setPassphrase('');
+      setConfirmPass('');
+    });
   };
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!encryptedBlob) return;
     setErrorMsg('');
-
     try {
       const jsonStr = await decryptVaultData(encryptedBlob, passphrase);
       const parsed: VaultEntry[] = JSON.parse(jsonStr);
+      const chosenPass = passphrase;
       runDecryptScramble(() => {
         setEntries(parsed);
-        setActivePass(passphrase);
+        setActivePass(chosenPass);
         setUnlocked(true);
         setPassphrase('');
       });
     } catch {
-      setErrorMsg('密码错误，校验未通过');
+      setErrorMsg('密码错误，解密校验失败');
     }
   };
 
-  const handleLock = () => {
-    setUnlocked(false);
-    setEntries([]);
-    setRevealedIds({});
+  const openAddForm = () => {
+    setEditingId(null);
+    setFormTitle('');
+    setFormCategory('LOGIN');
+    setFormUser('');
+    setFormSecret('');
+    setShowAdd(true);
   };
 
-  const handleAddEntry = async (e: React.FormEvent) => {
+  const openEditForm = (entry: VaultEntry) => {
+    setEditingId(entry.id);
+    setFormTitle(entry.title);
+    setFormCategory(entry.category);
+    setFormUser(entry.username);
+    setFormSecret(entry.secret);
+    setShowAdd(true);
+  };
+
+  const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newSecret.trim()) return;
-    const nextEntry: VaultEntry = {
-      id: `v-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      username: newUser.trim() || '—',
-      secret: newSecret.trim(),
-      updatedAt: new Date().toISOString().slice(0, 10),
-    };
-    const nextList = [nextEntry, ...entries];
-    setEntries(nextList);
-    const reEncrypted = await encryptVaultData(JSON.stringify(nextList), activePass);
-    setEncryptedBlob(reEncrypted);
-    onBlobChange(reEncrypted, nextList.length);
-    setNewTitle('');
-    setNewUser('');
-    setNewSecret('');
+    if (!formTitle.trim() || !formSecret.trim()) return;
+
+    const today = new Date().toISOString().slice(0, 10);
+    let nextList: VaultEntry[];
+    if (editingId) {
+      nextList = entries.map((item) =>
+        item.id === editingId
+          ? {
+              ...item,
+              title: formTitle.trim(),
+              category: formCategory,
+              username: formUser.trim() || '—',
+              secret: formSecret.trim(),
+              updatedAt: today,
+            }
+          : item
+      );
+    } else {
+      const created: VaultEntry = {
+        id: `v-${Date.now()}`,
+        title: formTitle.trim(),
+        category: formCategory,
+        username: formUser.trim() || '—',
+        secret: formSecret.trim(),
+        updatedAt: today,
+      };
+      nextList = [created, ...entries];
+    }
+
+    await persistEntries(nextList, activePass);
     setShowAdd(false);
+    setEditingId(null);
+  };
+
+  const handleDeleteEntry = async (id: string) => {
+    const nextList = entries.filter((e) => e.id !== id);
+    await persistEntries(nextList, activePass);
+  };
+
+  const handleChangeMasterPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPassStatus('');
+    if (oldPassInput !== activePass) {
+      setPassStatus('当前主密码不正确');
+      return;
+    }
+    if (newPassInput.length < 6) {
+      setPassStatus('新主密码至少需要 6 位字符');
+      return;
+    }
+    if (newPassInput !== newPassConfirm) {
+      setPassStatus('两次输入的新密码不一致');
+      return;
+    }
+    await persistEntries(entries, newPassInput);
+    setActivePass(newPassInput);
+    setOldPassInput('');
+    setNewPassInput('');
+    setNewPassConfirm('');
+    setShowChangePass(false);
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -140,6 +267,74 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
     window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
   };
 
+  // First-time Initialization View (User sets their own Master Password!)
+  if (!encryptedBlob) {
+    return (
+      <div className="mo-container">
+        <AsciiBox
+          title="初始化加密密码本"
+          glyph="⛨"
+          rightSlot={<span className="mo-pill mo-pill-accent">AES-256-GCM</span>}
+        >
+          <div className="mo-vault-lock-screen">
+            <pre className="mo-ascii-art">{LOCK_ART}</pre>
+            <div style={{ marginTop: 8, fontWeight: 700 }}>设置你的个人主密码</div>
+
+            <form
+              onSubmit={handleInitVault}
+              style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18 }}
+            >
+              <input
+                className="mo-input"
+                type="password"
+                placeholder="输入主密码（至少 6 位）"
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+                required
+              />
+              <input
+                className="mo-input"
+                type="password"
+                placeholder="再次确认主密码"
+                value={confirmPass}
+                onChange={(e) => setConfirmPass(e.target.value)}
+                required
+              />
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  color: 'var(--mo-fg-soft)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={includeSamples}
+                  onChange={(e) => setIncludeSamples(e.target.checked)}
+                />
+                初始写入示例条项（可随时删除）
+              </label>
+              <button type="submit" className="mo-btn mo-btn-primary">
+                创建并加密密码本 ↵
+              </button>
+            </form>
+
+            {errorMsg && (
+              <div style={{ color: 'var(--mo-fg)', fontSize: 12, marginTop: 12, fontWeight: 600 }}>
+                {errorMsg}
+              </div>
+            )}
+          </div>
+        </AsciiBox>
+      </div>
+    );
+  }
+
+  // Locked View
   if (!unlocked) {
     return (
       <div className="mo-container">
@@ -150,17 +345,17 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
         >
           <div className="mo-vault-lock-screen">
             <pre className="mo-ascii-art">{LOCK_ART}</pre>
-            <div style={{ marginTop: 8, fontWeight: 700, letterSpacing: '0.08em' }}>
-              保险库已锁定
+            <div style={{ marginTop: 8, fontWeight: 700, letterSpacing: '0.06em' }}>
+              密码本已锁定
             </div>
 
             {decryptAnim ? (
               <div
-                className="mo-accent"
+                className="mo-accent mo-mono"
                 style={{
                   margin: '18px 0',
                   padding: '10px',
-                  border: '1px dashed var(--mo-accent)',
+                  border: '1px dashed var(--mo-border-strong)',
                   fontSize: 12,
                 }}
               >
@@ -180,43 +375,37 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
                     onChange={(e) => setPassphrase(e.target.value)}
                   />
                   <button type="submit" className="mo-btn mo-btn-primary">
-                    解锁 ↵
+                    解锁
                   </button>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="mo-btn mo-btn-sm"
-                    onClick={() => setPassphrase(DEFAULT_PASS)}
-                  >
-                    快速填入默认密码
-                  </button>
+                <div style={{ display: 'flex', justifyContent: 'center' }}>
                   <button
                     type="button"
                     className="mo-btn mo-btn-sm mo-btn-ghost"
                     onClick={() => setShowCipher((v) => !v)}
                   >
-                    {showCipher ? '隐藏密文' : '查看密文'}
+                    {showCipher ? '隐藏密文' : '查看本地密文'}
                   </button>
                 </div>
               </form>
             )}
 
             {errorMsg && (
-              <div style={{ color: 'var(--mo-danger)', fontSize: 12, marginTop: 12 }}>
+              <div style={{ color: 'var(--mo-fg)', fontSize: 12, marginTop: 12, fontWeight: 600 }}>
                 {errorMsg}
               </div>
             )}
 
-            {showCipher && encryptedBlob && (
+            {showCipher && (
               <pre
-                className="mo-selectable"
+                className="mo-selectable mo-mono"
                 style={{
                   marginTop: 16,
                   textAlign: 'left',
                   padding: 12,
                   background: 'var(--mo-bg)',
                   border: '1px solid var(--mo-border)',
+                  borderRadius: 'var(--mo-radius-sm)',
                   fontSize: 11,
                   overflowX: 'auto',
                   whiteSpace: 'pre-wrap',
@@ -232,41 +421,101 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
     );
   }
 
+  const idleMin = Math.floor(idleRemaining / 60);
+  const idleSec = String(idleRemaining % 60).padStart(2, '0');
+
   return (
     <div className="mo-container">
       <AsciiBox
         title={`密码本（${entries.length} 项）`}
         glyph="⛨"
         rightSlot={
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="mo-pill" title="无操作自动锁定倒计时">
+              自动锁 {idleMin}:{idleSec}
+            </span>
+            <button
+              type="button"
+              className="mo-btn mo-btn-sm"
+              onClick={() => setShowChangePass((v) => !v)}
+            >
+              改主密码
+            </button>
             <button
               type="button"
               className="mo-btn mo-btn-sm"
               onClick={() => setShowCipher((v) => !v)}
             >
-              {showCipher ? '隐藏密文' : '密文预览'}
+              {showCipher ? '隐藏密文' : '密文'}
             </button>
             <button
               type="button"
               className="mo-btn mo-btn-sm mo-btn-primary"
-              onClick={() => setShowAdd((v) => !v)}
+              onClick={() => (showAdd ? setShowAdd(false) : openAddForm())}
             >
-              {showAdd ? '取消' : '+ 新增条项'}
+              {showAdd ? '取消' : '+ 新增'}
             </button>
             <button type="button" className="mo-btn mo-btn-sm" onClick={handleLock}>
-              锁定 ⛨
+              锁定
             </button>
           </div>
         }
         noPadding
       >
+        {showChangePass && (
+          <form
+            onSubmit={handleChangeMasterPassword}
+            style={{
+              padding: 16,
+              borderBottom: '1px solid var(--mo-border)',
+              background: 'var(--mo-bg)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: 8,
+            }}
+          >
+            <input
+              className="mo-input"
+              type="password"
+              placeholder="当前主密码"
+              value={oldPassInput}
+              onChange={(e) => setOldPassInput(e.target.value)}
+              required
+            />
+            <input
+              className="mo-input"
+              type="password"
+              placeholder="新主密码（至少 6 位）"
+              value={newPassInput}
+              onChange={(e) => setNewPassInput(e.target.value)}
+              required
+            />
+            <input
+              className="mo-input"
+              type="password"
+              placeholder="确认新主密码"
+              value={newPassConfirm}
+              onChange={(e) => setNewPassConfirm(e.target.value)}
+              required
+            />
+            <button type="submit" className="mo-btn mo-btn-primary">
+              重新加密保存
+            </button>
+            {passStatus && (
+              <div style={{ gridColumn: '1 / -1', fontSize: 12, fontWeight: 600 }}>
+                {passStatus}
+              </div>
+            )}
+          </form>
+        )}
+
         {showAdd && (
           <form
-            onSubmit={handleAddEntry}
+            onSubmit={handleSaveEntry}
             style={{
-              padding: 14,
+              padding: 16,
               borderBottom: '1px solid var(--mo-border)',
-              background: 'var(--mo-surface)',
+              background: 'var(--mo-bg)',
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
               gap: 8,
@@ -275,14 +524,14 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
             <input
               className="mo-input"
               placeholder="名称"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
+              value={formTitle}
+              onChange={(e) => setFormTitle(e.target.value)}
               required
             />
             <select
               className="mo-select"
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value as VaultEntry['category'])}
+              value={formCategory}
+              onChange={(e) => setFormCategory(e.target.value as VaultEntry['category'])}
             >
               <option value="LOGIN">账号密码</option>
               <option value="API_KEY">密钥</option>
@@ -292,71 +541,91 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
             <input
               className="mo-input"
               placeholder="账号 / 备注"
-              value={newUser}
-              onChange={(e) => setNewUser(e.target.value)}
+              value={formUser}
+              onChange={(e) => setFormUser(e.target.value)}
             />
             <input
               className="mo-input"
               placeholder="密码 / 私密内容"
-              value={newSecret}
-              onChange={(e) => setNewSecret(e.target.value)}
+              value={formSecret}
+              onChange={(e) => setFormSecret(e.target.value)}
               required
             />
             <button type="submit" className="mo-btn mo-btn-primary" style={{ gridColumn: '1 / -1' }}>
-              加密保存 ↵
+              {editingId ? '更新并重新加密' : '加密保存'}
             </button>
           </form>
         )}
 
         <div>
-          {entries.map((entry) => {
-            const isShown = !!revealedIds[entry.id];
-            return (
-              <div key={entry.id} className="mo-vault-row">
-                <div>
-                  <span className="mo-pill" style={{ marginRight: 8 }}>
-                    {CAT_LABELS[entry.category]}
-                  </span>
-                  <strong>{entry.title}</strong>
-                </div>
-                <div className="mo-muted mo-selectable">{entry.username}</div>
-                <div className="mo-selectable" style={{ fontFamily: 'inherit', wordBreak: 'break-all' }}>
-                  {isShown ? (
-                    <span className="mo-accent">{entry.secret}</span>
-                  ) : (
-                    <span className="mo-muted">
-                      {'•'.repeat(Math.min(18, Math.max(10, entry.secret.length)))}
+          {entries.length === 0 ? (
+            <div className="mo-muted" style={{ textAlign: 'center', padding: '28px 0' }}>
+              暂无条目，点击右上角「+ 新增」添加第一条加密记录
+            </div>
+          ) : (
+            entries.map((entry) => {
+              const isShown = !!revealedIds[entry.id];
+              return (
+                <div key={entry.id} className="mo-vault-row">
+                  <div>
+                    <span className="mo-pill" style={{ marginRight: 8 }}>
+                      {CAT_LABELS[entry.category]}
                     </span>
-                  )}
+                    <strong>{entry.title}</strong>
+                  </div>
+                  <div className="mo-muted mo-selectable">{entry.username}</div>
+                  <div className="mo-selectable mo-mono" style={{ wordBreak: 'break-all', fontSize: 12 }}>
+                    {isShown ? (
+                      <span>{entry.secret}</span>
+                    ) : (
+                      <span className="mo-muted">
+                        {'•'.repeat(Math.min(18, Math.max(10, entry.secret.length)))}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 5 }}>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm"
+                      onClick={() =>
+                        setRevealedIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
+                      }
+                    >
+                      {isShown ? '隐藏' : '查看'}
+                    </button>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm"
+                      onClick={() => handleCopy(entry.id, entry.secret)}
+                    >
+                      {copiedId === entry.id ? '✓' : '复制'}
+                    </button>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={() => openEditForm(entry)}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={() => void handleDeleteEntry(entry.id)}
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="mo-btn mo-btn-sm"
-                    onClick={() =>
-                      setRevealedIds((prev) => ({ ...prev, [entry.id]: !prev[entry.id] }))
-                    }
-                  >
-                    {isShown ? '隐藏' : '查看'}
-                  </button>
-                  <button
-                    type="button"
-                    className="mo-btn mo-btn-sm"
-                    onClick={() => handleCopy(entry.id, entry.secret)}
-                  >
-                    {copiedId === entry.id ? '✓ 已复制' : '复制'}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </AsciiBox>
 
-      {showCipher && encryptedBlob && (
+      {showCipher && (
         <AsciiBox title="加密密文 · .vault.enc.json" glyph="⊞">
           <pre
-            className="mo-selectable"
+            className="mo-selectable mo-mono"
             style={{
               margin: 0,
               fontSize: 11,

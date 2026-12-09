@@ -1,10 +1,11 @@
-import { normalizePath, Plugin, requestUrl } from 'obsidian';
+import { arrayBufferToBase64, normalizePath, Plugin, requestUrl } from 'obsidian';
 import {
   buildClipsMarkdown,
   buildMonthlyVolumeMarkdown,
   buildReviewCardsMarkdown,
   buildShelfIndexMarkdown,
-  DEFAULT_PERSISTED_STATE,
+  mergeWithDefaults,
+  parseMonthlyVolumeMarkdown,
   PersistedState,
   StorageAdapter,
 } from '../storage/vaultAdapter';
@@ -29,21 +30,32 @@ export function createObsidianStorageAdapter(plugin: Plugin): StorageAdapter {
       return response.text;
     },
 
+    async fetchImageAsDataUrl(url: string): Promise<string | undefined> {
+      try {
+        const response = await requestUrl({ url });
+        const contentType = response.headers['content-type'] || 'image/jpeg';
+        const b64 = arrayBufferToBase64(response.arrayBuffer);
+        return `data:${contentType};base64,${b64}`;
+      } catch {
+        return undefined;
+      }
+    },
+
     async loadState(): Promise<PersistedState> {
       const saved = (await plugin.loadData()) as Partial<PersistedState> | null;
-      if (!saved) return { ...DEFAULT_PERSISTED_STATE };
-      return {
-        ...DEFAULT_PERSISTED_STATE,
-        ...saved,
-        byokConfig: {
-          ...DEFAULT_PERSISTED_STATE.byokConfig,
-          ...(saved.byokConfig || {}),
-        },
-      };
+      return mergeWithDefaults(saved);
     },
 
     async saveState(state: PersistedState): Promise<void> {
       await plugin.saveData(state);
+    },
+
+    async readMonthlyVolumeMd(volume: string, baseFolder: string): Promise<MemoItem[]> {
+      const filePath = normalizePath(`${baseFolder}/日记卷/${volume}.md`);
+      const exists = await plugin.app.vault.adapter.exists(filePath);
+      if (!exists) return [];
+      const raw = await plugin.app.vault.adapter.read(filePath);
+      return parseMonthlyVolumeMarkdown(raw, volume);
     },
 
     async syncMonthlyVolumeMd(
@@ -67,10 +79,10 @@ export function createObsidianStorageAdapter(plugin: Plugin): StorageAdapter {
     },
 
     async syncClipsMd(clips: ClipItem[], baseFolder: string): Promise<void> {
-      const dir = normalizePath(`${baseFolder}/剪藏订阅`);
+      const dir = normalizePath(`${baseFolder}/阅读订阅`);
       await ensureFolder(plugin, baseFolder);
       await ensureFolder(plugin, dir);
-      const filePath = normalizePath(`${dir}/剪藏归档.md`);
+      const filePath = normalizePath(`${dir}/阅读归档.md`);
       await plugin.app.vault.adapter.write(filePath, buildClipsMarkdown(clips));
     },
 

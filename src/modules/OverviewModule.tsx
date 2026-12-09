@@ -11,12 +11,11 @@ import {
   rectSortingStrategy,
   SortableContext,
 } from '@dnd-kit/sortable';
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
 import { AsciiCompanionCanvas } from '../components/AsciiCompanionCanvas';
 import { SortableBentoItem } from '../components/SortableBentoItem';
-import { generateHeatmapData } from '../data/seedData';
 import {
   BentoSpan,
   ByokConfig,
@@ -35,6 +34,7 @@ import {
   TodoItem,
   TreeSpecies,
 } from '../types';
+import { buildRealHeatmap, getIsoWeekAndYearProgress } from '../utils/dateMetrics';
 import { isCardDue } from '../utils/fsrs';
 import { OracleModule } from './OracleModule';
 
@@ -69,7 +69,10 @@ interface OverviewModuleProps {
   byokConfig: ByokConfig;
   onByokChange: (c: ByokConfig) => void;
   oracleMessages: OracleMessage[];
-  setOracleMessages: React.Dispatch<React.SetStateAction<OracleMessage[]>>;
+  setOracleMessages: (
+    updater: OracleMessage[] | ((prev: OracleMessage[]) => OracleMessage[])
+  ) => void;
+  onClearOracleMessages: () => void;
 }
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -129,6 +132,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   onByokChange,
   oracleMessages,
   setOracleMessages,
+  onClearOracleMessages,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
   const [quickText, setQuickText] = useState('');
@@ -145,7 +149,11 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  const heatmap = useMemo(() => generateHeatmapData(Math.max(0, memos.length - 6)), [memos.length]);
+  const heatmap = useMemo(
+    () => buildRealHeatmap(memos, clips, cards),
+    [memos, clips, cards]
+  );
+  const { isoWeek, yearPct } = useMemo(() => getIsoWeekAndYearProgress(now), [now]);
   const weeks = useMemo(() => {
     const cols: typeof heatmap[] = [];
     for (let i = 0; i < heatmap.length; i += 7) {
@@ -215,7 +223,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
               <div className="mo-hero-eyebrow">
                 <span className="mo-live-dot" />
                 <span>
-                  {now.toISOString().slice(0, 10)} · {WEEKDAYS[now.getDay()]} · 第 50 周
+                  {now.toISOString().slice(0, 10)} · {WEEKDAYS[now.getDay()]} · 第 {isoWeek} 周 ({yearPct}%)
                 </span>
               </div>
 
@@ -262,7 +270,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
                         onClick={() => setCompanionMode(tab.id)}
                       >
                         {active && (
-                          <motion.span
+                          <m.span
                             layoutId="companion-tab-pill"
                             className="mo-seg-active-bg"
                             transition={{ type: 'spring', stiffness: 460, damping: 34 }}
@@ -508,10 +516,14 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
           <OracleModule
             memos={memos}
             shelf={shelf}
+            todos={todos}
+            clips={clips}
+            cards={cards}
             config={byokConfig}
             onConfigChange={onByokChange}
             messages={oracleMessages}
             setMessages={setOracleMessages}
+            onClearMessages={onClearOracleMessages}
             compact
             pinnedOnHome={pinOracleToHome}
             onTogglePinHome={onTogglePinOracle}
@@ -550,7 +562,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
       {/* Block Library Dock (Spring Smooth Unfold) */}
       <AnimatePresence initial={false}>
         {editMode && (
-          <motion.div
+          <m.div
             key="bento-dock"
             initial={{ opacity: 0, height: 0, y: -6 }}
             animate={{ opacity: 1, height: 'auto', y: 0 }}
@@ -579,7 +591,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
                 ))}
               </div>
             </div>
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
