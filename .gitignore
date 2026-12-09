@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+.DS_Store
+*.log
+main.js
+styles.css
+data.json
+*.tsbuildinfo

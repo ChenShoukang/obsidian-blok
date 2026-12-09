@@ -1,0 +1,697 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { SEED_VAULT } from './data/seedData';
+import { ClipsModule } from './modules/ClipsModule';
+import { OracleModule } from './modules/OracleModule';
+import { OverviewModule } from './modules/OverviewModule';
+import { ReviewModule } from './modules/ReviewModule';
+import { ShelfModule } from './modules/ShelfModule';
+import { StreamModule } from './modules/StreamModule';
+import { VaultModule } from './modules/VaultModule';
+import {
+  DEFAULT_PERSISTED_STATE,
+  PersistedState,
+  StorageAdapter,
+} from './storage/vaultAdapter';
+import {
+  ByokConfig,
+  ClipItem,
+  CompanionMode,
+  MemoItem,
+  ModuleId,
+  OracleMessage,
+  PosterRenderMode,
+  ReviewCard,
+  RssFeed,
+  ShelfItem,
+  ThemeId,
+} from './types';
+import { EncryptedVaultBlob } from './utils/cryptoVault';
+import { isCardDue } from './utils/fsrs';
+
+const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+
+const NAV_ITEMS: { id: ModuleId; idx: string; label: string }[] = [
+  { id: 'overview', idx: '01', label: '主页' },
+  { id: 'stream', idx: '02', label: '笔记' },
+  { id: 'shelf', idx: '03', label: '影音' },
+  { id: 'clips', idx: '04', label: '阅读' },
+  { id: 'review', idx: '05', label: '复习' },
+  { id: 'vault', idx: '06', label: '密码本' },
+  { id: 'oracle', idx: '07', label: '助手' },
+];
+
+const THEME_TABS: { id: ThemeId; label: string }[] = [
+  { id: 'void', label: '墨夜' },
+  { id: 'paper', label: '霜白' },
+  { id: 'amber', label: '松烟' },
+];
+
+const POMODORO_TOTAL = 25 * 60;
+
+interface AppProps {
+  adapter: StorageAdapter;
+  initialModule?: ModuleId;
+}
+
+export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' }) => {
+  const [hydrated, setHydrated] = useState(false);
+  const [state, setState] = useState<PersistedState>(DEFAULT_PERSISTED_STATE);
+  const [activeModule, setActiveModule] = useState<ModuleId>(initialModule);
+
+  const [pomoLeft, setPomoLeft] = useState<number>(POMODORO_TOTAL);
+  const [pomoRunning, setPomoRunning] = useState<boolean>(false);
+
+  const [spinnerIdx, setSpinnerIdx] = useState(0);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdInput, setCmdInput] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+  const [oracleMessages, setOracleMessages] = useState<OracleMessage[]>([
+    {
+      id: 'init-1',
+      role: 'assistant',
+      timestamp: '就绪',
+      content: '◈ 已连接当前笔记库，可直接提问或点击上方快捷指令生成周报。',
+      citations: ['[[2026-12.md]]', '[[影音]]'],
+    },
+  ]);
+  const saveTimerRef = useRef<number | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [activeModule]);
+
+  useEffect(() => {
+    let active = true;
+    adapter.loadState().then((loaded) => {
+      if (active) {
+        setState(loaded);
+        setHydrated(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [adapter]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      void adapter.saveState(state);
+    }, 180);
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [state, hydrated, adapter]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSpinnerIdx((i) => (i + 1) % SPINNER_FRAMES.length);
+    }, 140);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!pomoRunning) return;
+    const timer = window.setInterval(() => {
+      setPomoLeft((prev) => {
+        if (prev <= 1) {
+          setPomoRunning(false);
+          setState((s) => ({ ...s, growthPoints: s.growthPoints + 3 }));
+          showToast('✓ 专注完成 · 成长 +3');
+          return POMODORO_TOTAL;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [pomoRunning]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 2200);
+  };
+
+  const setTheme = (theme: ThemeId) => setState((s) => ({ ...s, theme }));
+  const toggleCrt = () => setState((s) => ({ ...s, crt: !s.crt }));
+  const togglePinOracle = () =>
+    setState((s) => {
+      const next = !s.pinOracleToHome;
+      showToast(next ? '✓ AI 助手已置入主页' : '已移出主页（可在 07 助手随时开启）');
+      return { ...s, pinOracleToHome: next };
+    });
+  const setCompanionMode = (companionMode: CompanionMode) =>
+    setState((s) => ({ ...s, companionMode }));
+  const setPosterMode = (posterMode: PosterRenderMode) =>
+    setState((s) => ({ ...s, posterMode }));
+  const setByokConfig = (byokConfig: ByokConfig) =>
+    setState((s) => ({ ...s, byokConfig }));
+
+  const addTodo = (text: string) => {
+    setState((s) => ({
+      ...s,
+      todos: [...s.todos, { id: `t-${Date.now()}`, text, done: false }],
+    }));
+  };
+
+  const toggleTodo = (id: string) => {
+    setState((s) => {
+      const target = s.todos.find((t) => t.id === id);
+      const becameDone = target && !target.done;
+      return {
+        ...s,
+        todos: s.todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
+        growthPoints: becameDone ? s.growthPoints + 1 : s.growthPoints,
+      };
+    });
+  };
+
+  const deleteTodo = (id: string) => {
+    setState((s) => ({ ...s, todos: s.todos.filter((t) => t.id !== id) }));
+  };
+
+  const addMemo = (rawContent: string, mood: MemoItem['mood'] = '☀') => {
+    const tagMatches = Array.from(rawContent.matchAll(/#([\u4e00-\u9fa5A-Za-z0-9_-]+)/g)).map(
+      (m) => m[1]
+    );
+    const nowIso = new Date().toISOString();
+    const next: MemoItem = {
+      id: `m-${Date.now()}`,
+      content: rawContent,
+      tags: tagMatches.length > 0 ? Array.from(new Set(tagMatches)) : ['日常'],
+      mood,
+      createdAt: nowIso,
+      volume: nowIso.slice(0, 7),
+    };
+
+    setState((s) => {
+      const nextMemos = [next, ...s.memos];
+      if (adapter.syncMonthlyVolumeMd) {
+        const volItems = nextMemos.filter((m) => m.volume === next.volume);
+        void adapter.syncMonthlyVolumeMd(next.volume, volItems, s.baseFolder);
+      }
+      return {
+        ...s,
+        memos: nextMemos,
+        growthPoints: s.growthPoints + 2,
+      };
+    });
+    showToast(`✓ 已归档至 ${next.volume} 卷`);
+  };
+
+  const deleteMemo = (id: string) => {
+    setState((s) => {
+      const target = s.memos.find((m) => m.id === id);
+      const nextMemos = s.memos.filter((m) => m.id !== id);
+      if (target && adapter.syncMonthlyVolumeMd) {
+        const volItems = nextMemos.filter((m) => m.volume === target.volume);
+        void adapter.syncMonthlyVolumeMd(target.volume, volItems, s.baseFolder);
+      }
+      return { ...s, memos: nextMemos };
+    });
+    showToast('已删除');
+  };
+
+  const addShelfItem = (item: ShelfItem) => {
+    setState((s) => {
+      const nextShelf = [item, ...s.shelf];
+      if (adapter.syncShelfIndexMd) {
+        void adapter.syncShelfIndexMd(nextShelf, s.baseFolder);
+      }
+      return {
+        ...s,
+        shelf: nextShelf,
+        growthPoints: s.growthPoints + 3,
+      };
+    });
+    showToast(`✓ 《${item.title}》已入库`);
+  };
+
+  const addClip = (clip: ClipItem) => {
+    setState((s) => {
+      const nextClips = [clip, ...s.clips];
+      if (adapter.syncClipsMd) {
+        void adapter.syncClipsMd(nextClips, s.baseFolder);
+      }
+      return { ...s, clips: nextClips, growthPoints: s.growthPoints + 1 };
+    });
+    showToast(`✓ 已保存「${clip.title.slice(0, 14)}」`);
+  };
+
+  const toggleClipRead = (id: string) => {
+    setState((s) => {
+      const nextClips = s.clips.map((c) => (c.id === id ? { ...c, read: !c.read } : c));
+      if (adapter.syncClipsMd) {
+        void adapter.syncClipsMd(nextClips, s.baseFolder);
+      }
+      return { ...s, clips: nextClips };
+    });
+  };
+
+  const deleteClip = (id: string) => {
+    setState((s) => {
+      const nextClips = s.clips.filter((c) => c.id !== id);
+      if (adapter.syncClipsMd) {
+        void adapter.syncClipsMd(nextClips, s.baseFolder);
+      }
+      return { ...s, clips: nextClips };
+    });
+  };
+
+  const addFeed = (feed: RssFeed) => {
+    setState((s) => ({ ...s, feeds: [...s.feeds, feed] }));
+    showToast(`✓ 已订阅 ${feed.title}`);
+  };
+
+  const deleteFeed = (id: string) => {
+    setState((s) => ({ ...s, feeds: s.feeds.filter((f) => f.id !== id) }));
+  };
+
+  const addReviewCard = (front: string, back: string, deck: string) => {
+    const card: ReviewCard = {
+      id: `r-${Date.now()}`,
+      front,
+      back,
+      deck,
+      stability: 0,
+      difficulty: 5,
+      reps: 0,
+      lapses: 0,
+      due: new Date().toISOString(),
+    };
+    setState((s) => {
+      const nextCards = [card, ...s.reviewCards];
+      if (adapter.syncReviewCardsMd) {
+        void adapter.syncReviewCardsMd(nextCards, s.baseFolder);
+      }
+      return { ...s, reviewCards: nextCards };
+    });
+    showToast('✓ 已加入 FSRS 复习队列');
+  };
+
+  const updateReviewCard = (updated: ReviewCard) => {
+    setState((s) => {
+      const nextCards = s.reviewCards.map((c) => (c.id === updated.id ? updated : c));
+      if (adapter.syncReviewCardsMd) {
+        void adapter.syncReviewCardsMd(nextCards, s.baseFolder);
+      }
+      return { ...s, reviewCards: nextCards, growthPoints: s.growthPoints + 1 };
+    });
+  };
+
+  const deleteReviewCard = (id: string) => {
+    setState((s) => {
+      const nextCards = s.reviewCards.filter((c) => c.id !== id);
+      if (adapter.syncReviewCardsMd) {
+        void adapter.syncReviewCardsMd(nextCards, s.baseFolder);
+      }
+      return { ...s, reviewCards: nextCards };
+    });
+  };
+
+  const convertClipToCard = (clip: ClipItem) => {
+    addReviewCard(clip.title, clip.excerpt, clip.tags[0] || '剪藏摘录');
+    setActiveModule('review');
+  };
+
+  const handleVaultBlobChange = (blob: EncryptedVaultBlob, count: number) => {
+    setState((s) => {
+      if (adapter.syncEncryptedVaultFile) {
+        void adapter.syncEncryptedVaultFile(blob, s.baseFolder);
+      }
+      return {
+        ...s,
+        encryptedVault: blob,
+        vaultCount: count,
+      };
+    });
+  };
+
+  const executeCommand = (raw: string) => {
+    const cmd = raw.trim();
+    if (!cmd) return;
+
+    if (cmd.startsWith('/记 ')) {
+      addMemo(cmd.slice(3).trim(), '☀');
+      setActiveModule('stream');
+    } else if (cmd.startsWith('/待办 ')) {
+      addTodo(cmd.slice(4).trim());
+      setActiveModule('overview');
+    } else if (cmd === '/霜白') {
+      setTheme('paper');
+    } else if (cmd === '/松烟') {
+      setTheme('amber');
+    } else if (cmd === '/墨夜') {
+      setTheme('void');
+    } else if (cmd === '/番茄') {
+      setPomoRunning((v) => !v);
+    } else if (cmd === '/影音') {
+      setActiveModule('shelf');
+    } else if (cmd === '/阅读') {
+      setActiveModule('clips');
+    } else if (cmd === '/复习') {
+      setActiveModule('review');
+    } else if (cmd === '/密码本') {
+      setActiveModule('vault');
+    } else if (cmd === '/助手') {
+      setActiveModule('oracle');
+    } else if (cmd === '/主页助手') {
+      togglePinOracle();
+    } else {
+      addMemo(cmd, '☀');
+    }
+
+    setCmdInput('');
+    setCmdOpen(false);
+  };
+
+  const {
+    theme,
+    crt,
+    companionMode,
+    posterMode,
+    growthPoints,
+    todos,
+    memos,
+    shelf,
+    clips,
+    feeds,
+    reviewCards,
+  } = state;
+
+  const dueCount = useMemo(() => reviewCards.filter((c) => isCardDue(c)).length, [reviewCards]);
+  const unreadClips = useMemo(() => clips.filter((c) => !c.read).length, [clips]);
+  const currentNav = NAV_ITEMS.find((n) => n.id === activeModule) || NAV_ITEMS[0];
+
+  const pomoMin = String(Math.floor(pomoLeft / 60)).padStart(2, '0');
+  const pomoSec = String(pomoLeft % 60).padStart(2, '0');
+  const pomoPct = Math.round((1 - pomoLeft / POMODORO_TOTAL) * 100);
+
+  return (
+    <div className="mono-os-root" data-theme={theme} data-crt={crt ? 'true' : 'false'}>
+      <div className="mo-shell">
+        {/* Clean Left Navigation Rail */}
+        <aside className="mo-sidebar">
+          <div>
+            <div className="mo-brand-bar">
+              <div className="mo-brand">
+                <span className="mo-brand-dot" />
+                <span>blok</span>
+              </div>
+              <span className="mo-vault-pill">
+                <span className="mo-spinner">{SPINNER_FRAMES[spinnerIdx]}</span>
+                {adapter.vaultName}
+              </span>
+            </div>
+
+            <nav className="mo-nav-list">
+              {NAV_ITEMS.map((item) => {
+                const badge =
+                  item.id === 'review' && dueCount > 0
+                    ? String(dueCount)
+                    : item.id === 'clips' && unreadClips > 0
+                      ? String(unreadClips)
+                      : null;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`mo-nav-item ${activeModule === item.id ? 'active' : ''}`}
+                    onClick={() => setActiveModule(item.id)}
+                  >
+                    <span className="mo-nav-left">
+                      <span className="mo-nav-idx">{item.idx}</span>
+                      <span>{item.label}</span>
+                    </span>
+                    {badge && <span className="mo-nav-badge">{badge}</span>}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="mo-sidebar-footer">
+            <div className="mo-pomo-widget">
+              <div className="mo-pomo-top">
+                <span className="mo-pomo-label">番茄专注</span>
+                <span className="mo-pomo-time">
+                  {pomoMin}:{pomoSec}
+                </span>
+              </div>
+              <div className="mo-pomo-track">
+                <div className="mo-pomo-fill" style={{ width: `${pomoPct}%` }} />
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button
+                  type="button"
+                  className={`mo-btn mo-btn-sm ${pomoRunning ? '' : 'mo-btn-primary'}`}
+                  style={{ flex: 1 }}
+                  onClick={() => setPomoRunning((v) => !v)}
+                >
+                  {pomoRunning ? '暂停' : '开始'}
+                </button>
+                <button
+                  type="button"
+                  className="mo-btn mo-btn-sm"
+                  onClick={() => {
+                    setPomoRunning(false);
+                    setPomoLeft(POMODORO_TOTAL);
+                  }}
+                >
+                  重置
+                </button>
+              </div>
+            </div>
+
+            <div className="mo-sidebar-meta">
+              <span>{memos.length + shelf.length + clips.length} 篇归档</span>
+              <span>v0.2</span>
+            </div>
+          </div>
+        </aside>
+
+        {/* Right Content Column */}
+        <div className="mo-content-col">
+          <header className="mo-topbar">
+            <div className="mo-page-title">
+              <span className="mo-page-idx">{currentNav.idx}</span>
+              <span>{currentNav.label}</span>
+            </div>
+
+            <div className="mo-topbar-right">
+              <button
+                type="button"
+                className="mo-cmd-trigger"
+                onClick={() => setCmdOpen(true)}
+              >
+                <span>快捷命令...</span>
+                <span className="mo-kbd">⌘K</span>
+              </button>
+
+              <div className="mo-segmented" role="group" aria-label="主题切换">
+                {THEME_TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`mo-seg-btn ${theme === t.id ? 'active' : ''}`}
+                    onClick={() => setTheme(t.id)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className={`mo-icon-btn ${crt ? 'active' : ''}`}
+                onClick={toggleCrt}
+              >
+                CRT
+              </button>
+            </div>
+          </header>
+
+          <main className="mo-main" ref={mainRef}>
+            {activeModule === 'overview' && (
+              <OverviewModule
+                theme={theme}
+                memos={memos}
+                shelf={shelf}
+                clips={clips}
+                cards={reviewCards}
+                todos={todos}
+                companionMode={companionMode}
+                setCompanionMode={setCompanionMode}
+                growthPoints={growthPoints}
+                onGrow={() => setState((s) => ({ ...s, growthPoints: s.growthPoints + 1 }))}
+                onQuickMemo={(text) => addMemo(text, '☀')}
+                onAddTodo={addTodo}
+                onToggleTodo={toggleTodo}
+                onDeleteTodo={deleteTodo}
+                onNavigate={setActiveModule}
+                pinOracleToHome={state.pinOracleToHome}
+                onTogglePinOracle={togglePinOracle}
+                byokConfig={state.byokConfig}
+                onByokChange={setByokConfig}
+                oracleMessages={oracleMessages}
+                setOracleMessages={setOracleMessages}
+              />
+            )}
+
+            {activeModule === 'stream' && (
+              <StreamModule memos={memos} onAddMemo={addMemo} onDeleteMemo={deleteMemo} />
+            )}
+
+            {activeModule === 'shelf' && (
+              <ShelfModule
+                theme={theme}
+                shelf={shelf}
+                posterMode={posterMode}
+                setPosterMode={setPosterMode}
+                onAddShelfItem={addShelfItem}
+              />
+            )}
+
+            {activeModule === 'clips' && (
+              <ClipsModule
+                clips={clips}
+                feeds={feeds}
+                fetchText={adapter.fetchText}
+                onAddClip={addClip}
+                onToggleRead={toggleClipRead}
+                onDeleteClip={deleteClip}
+                onAddFeed={addFeed}
+                onDeleteFeed={deleteFeed}
+                onConvertToCard={convertClipToCard}
+              />
+            )}
+
+            {activeModule === 'review' && (
+              <ReviewModule
+                cards={reviewCards}
+                memos={memos}
+                onUpdateCard={updateReviewCard}
+                onAddCard={addReviewCard}
+                onDeleteCard={deleteReviewCard}
+              />
+            )}
+
+            {activeModule === 'vault' && (
+              <VaultModule
+                seedEntries={SEED_VAULT}
+                persistedBlob={state.encryptedVault}
+                onBlobChange={handleVaultBlobChange}
+              />
+            )}
+
+            {activeModule === 'oracle' && (
+              <OracleModule
+                memos={memos}
+                shelf={shelf}
+                config={state.byokConfig}
+                onConfigChange={setByokConfig}
+                messages={oracleMessages}
+                setMessages={setOracleMessages}
+                pinnedOnHome={state.pinOracleToHome}
+                onTogglePinHome={togglePinOracle}
+              />
+            )}
+          </main>
+        </div>
+      </div>
+
+      <nav className="mo-mobile-bar" aria-label="底部导航">
+        {NAV_ITEMS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`mo-mobile-btn ${activeModule === item.id ? 'active' : ''}`}
+            onClick={() => setActiveModule(item.id)}
+          >
+            {item.label.slice(0, 2)}
+          </button>
+        ))}
+      </nav>
+
+      {toast && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 24,
+            right: 24,
+            zIndex: 600,
+            padding: '9px 16px',
+            borderRadius: '8px',
+            background: 'var(--mo-fg)',
+            color: 'var(--mo-bg)',
+            fontSize: 12.5,
+            fontWeight: 600,
+            boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
+          }}
+        >
+          {toast}
+        </div>
+      )}
+
+      {cmdOpen && (
+        <div className="mo-overlay" onClick={() => setCmdOpen(false)}>
+          <div className="mo-modal" onClick={(e) => e.stopPropagation()}>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                executeCommand(cmdInput);
+              }}
+              style={{ padding: 14 }}
+            >
+              <input
+                className="mo-input"
+                autoFocus
+                placeholder="输入命令（/待办 ...、/记 ...）或直接回车记闪念..."
+                value={cmdInput}
+                onChange={(e) => setCmdInput(e.target.value)}
+              />
+            </form>
+            <div className="mo-cmd-list">
+              {[
+                { cmd: '/墨夜', desc: '切换至墨夜极简暗色主题' },
+                { cmd: '/霜白', desc: '切换至霜白画廊浅色主题' },
+                { cmd: '/松烟', desc: '切换至松烟低饱和灰绿主题' },
+                { cmd: '/番茄', desc: '开始 / 暂停番茄专注' },
+                { cmd: '/影音', desc: '前往书影音游收藏' },
+                { cmd: '/阅读', desc: '前往文章收藏与订阅' },
+                { cmd: '/复习', desc: '开始 FSRS 间隔复习' },
+                { cmd: '/密码本', desc: '前往加密密码本' },
+                { cmd: '/助手', desc: '前往 AI 助手与复盘' },
+                { cmd: '/主页助手', desc: '切换主页内嵌 AI 助手显隐' },
+              ].map((item) => (
+                <button
+                  key={item.cmd}
+                  type="button"
+                  className="mo-cmd-item"
+                  onClick={() => executeCommand(item.cmd)}
+                >
+                  <strong className="mo-mono">{item.cmd}</strong>
+                  <span className="mo-muted">{item.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
