@@ -1,6 +1,8 @@
 # blok
 
 > 融合现代极简排版与生成式 ASCII 艺术美学的 **Obsidian 一站式个人生活与知识工作台**。
+>
+> **[项目主页 (csk66.ink)](https://csk66.ink/projects/blok/)** · **[在线使用手册](https://csk66.ink/docs/blok/)** · **[仓库内文档](./docs/guide/index.md)** · **[Releases](https://github.com/ChenShoukang/obsidian-blok/releases)**
 
 <p align="center">
   <img src="./docs/preview-dark.png" alt="blok 纯黑主题" width="100%" />
