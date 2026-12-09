@@ -11,6 +11,10 @@ export type ModuleId =
 
 export type CompanionMode = 'bonsai' | 'cat' | 'waves';
 
+export type PetSpecies = 'cat' | 'shiba' | 'fox' | 'bot';
+
+export type TreeSpecies = 'pine' | 'sakura' | 'ginkgo';
+
 export type PosterRenderMode = 'ascii' | 'dither' | 'raw';
 
 export type MediaCategory = 'book' | 'cinema' | 'game';

@@ -1,7 +1,7 @@
 {
   "id": "blok",
   "name": "blok",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minAppVersion": "1.5.0",
   "description": "现代 ASCII 艺术美学驱动的 Obsidian 一站式个人生活与知识工作台：月度日记卷、书影音游在线检索与字符海报墙、剪藏与 RSS 订阅、FSRS 间隔复习、AES-256 加密保险库、番茄专注与 BYOK AI 复盘。",
   "author": "ChenShoukang",

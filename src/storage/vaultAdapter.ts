@@ -11,12 +11,14 @@ import {
   ClipItem,
   CompanionMode,
   MemoItem,
+  PetSpecies,
   PosterRenderMode,
   ReviewCard,
   RssFeed,
   ShelfItem,
   ThemeId,
   TodoItem,
+  TreeSpecies,
 } from '../types';
 import { EncryptedVaultBlob } from '../utils/cryptoVault';
 
@@ -25,6 +27,9 @@ export interface PersistedState {
   crt: boolean;
   pinOracleToHome: boolean;
   companionMode: CompanionMode;
+  petSpecies: PetSpecies;
+  treeSpecies: TreeSpecies;
+  floatingPet: boolean;
   posterMode: PosterRenderMode;
   growthPoints: number;
   todos: TodoItem[];
@@ -43,9 +48,12 @@ export const DEFAULT_PERSISTED_STATE: PersistedState = {
   theme: 'void',
   crt: false,
   pinOracleToHome: true,
-  companionMode: 'waves',
+  companionMode: 'cat',
+  petSpecies: 'cat',
+  treeSpecies: 'sakura',
+  floatingPet: false,
   posterMode: 'ascii',
-  growthPoints: 11,
+  growthPoints: 5,
   todos: SEED_TODOS,
   memos: SEED_MEMOS,
   shelf: SEED_SHELF,
@@ -174,7 +182,7 @@ export function buildReviewCardsMarkdown(cards: ReviewCard[]): string {
   return lines.join('\n');
 }
 
-const STORAGE_KEY = 'blok-state-v3';
+const STORAGE_KEY = 'blok-state-v4';
 
 export function createBrowserStorageAdapter(): StorageAdapter {
   return {

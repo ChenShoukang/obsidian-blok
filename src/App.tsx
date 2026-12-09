@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FloatingPet } from './components/FloatingPet';
 import { SEED_VAULT } from './data/seedData';
 import { ClipsModule } from './modules/ClipsModule';
 import { OracleModule } from './modules/OracleModule';
@@ -19,11 +20,13 @@ import {
   MemoItem,
   ModuleId,
   OracleMessage,
+  PetSpecies,
   PosterRenderMode,
   ReviewCard,
   RssFeed,
   ShelfItem,
   ThemeId,
+  TreeSpecies,
 } from './types';
 import { EncryptedVaultBlob } from './utils/cryptoVault';
 import { isCardDue } from './utils/fsrs';
@@ -46,7 +49,7 @@ const THEME_TABS: { id: ThemeId; label: string }[] = [
   { id: 'amber', label: '松烟' },
 ];
 
-const POMODORO_TOTAL = 25 * 60;
+const POMODORO_PRESETS = [15, 25, 45];
 
 interface AppProps {
   adapter: StorageAdapter;
@@ -58,7 +61,8 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const [state, setState] = useState<PersistedState>(DEFAULT_PERSISTED_STATE);
   const [activeModule, setActiveModule] = useState<ModuleId>(initialModule);
 
-  const [pomoLeft, setPomoLeft] = useState<number>(POMODORO_TOTAL);
+  const [pomoDuration, setPomoDuration] = useState<number>(25 * 60);
+  const [pomoLeft, setPomoLeft] = useState<number>(25 * 60);
   const [pomoRunning, setPomoRunning] = useState<boolean>(false);
 
   const [spinnerIdx, setSpinnerIdx] = useState(0);
@@ -119,14 +123,14 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
         if (prev <= 1) {
           setPomoRunning(false);
           setState((s) => ({ ...s, growthPoints: s.growthPoints + 3 }));
-          showToast('✓ 专注完成 · 成长 +3');
-          return POMODORO_TOTAL;
+          showToast('✓ 专注完成 · 小树成长 +3');
+          return pomoDuration;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [pomoRunning]);
+  }, [pomoRunning, pomoDuration]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -156,6 +160,17 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
     });
   const setCompanionMode = (companionMode: CompanionMode) =>
     setState((s) => ({ ...s, companionMode }));
+  const setPetSpecies = (petSpecies: PetSpecies) =>
+    setState((s) => ({ ...s, petSpecies }));
+  const setTreeSpecies = (treeSpecies: TreeSpecies) =>
+    setState((s) => ({ ...s, treeSpecies }));
+  const toggleFloatingPet = () =>
+    setState((s) => {
+      const next = !s.floatingPet;
+      showToast(next ? '✓ 宠物已放出至全局底部（可自由拖动）' : '宠物已收回画布');
+      return { ...s, floatingPet: next };
+    });
+  const resetGrowth = () => setState((s) => ({ ...s, growthPoints: 0 }));
   const setPosterMode = (posterMode: PosterRenderMode) =>
     setState((s) => ({ ...s, posterMode }));
   const setByokConfig = (byokConfig: ByokConfig) =>
@@ -399,7 +414,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
   const pomoMin = String(Math.floor(pomoLeft / 60)).padStart(2, '0');
   const pomoSec = String(pomoLeft % 60).padStart(2, '0');
-  const pomoPct = Math.round((1 - pomoLeft / POMODORO_TOTAL) * 100);
+  const pomoPct = Math.round((1 - pomoLeft / Math.max(1, pomoDuration)) * 100);
 
   return (
     <div className="mono-os-root" data-theme={theme} data-crt={crt ? 'true' : 'false'}>
@@ -455,6 +470,23 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
               <div className="mo-pomo-track">
                 <div className="mo-pomo-fill" style={{ width: `${pomoPct}%` }} />
               </div>
+              <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
+                {POMODORO_PRESETS.map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    className={`mo-canvas-chip ${pomoDuration === mins * 60 ? 'active' : ''}`}
+                    style={{ flex: 1, textAlign: 'center' }}
+                    onClick={() => {
+                      setPomoRunning(false);
+                      setPomoDuration(mins * 60);
+                      setPomoLeft(mins * 60);
+                    }}
+                  >
+                    {mins}m
+                  </button>
+                ))}
+              </div>
               <div style={{ display: 'flex', gap: 6 }}>
                 <button
                   type="button"
@@ -469,7 +501,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                   className="mo-btn mo-btn-sm"
                   onClick={() => {
                     setPomoRunning(false);
-                    setPomoLeft(POMODORO_TOTAL);
+                    setPomoLeft(pomoDuration);
                   }}
                 >
                   重置
@@ -479,7 +511,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
             <div className="mo-sidebar-meta">
               <span>{memos.length + shelf.length + clips.length} 篇归档</span>
-              <span>v0.2</span>
+              <span>v0.3</span>
             </div>
           </div>
         </aside>
@@ -536,8 +568,15 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                 todos={todos}
                 companionMode={companionMode}
                 setCompanionMode={setCompanionMode}
+                petSpecies={state.petSpecies}
+                setPetSpecies={setPetSpecies}
+                treeSpecies={state.treeSpecies}
+                setTreeSpecies={setTreeSpecies}
+                floatingPet={state.floatingPet}
+                onToggleFloatingPet={toggleFloatingPet}
                 growthPoints={growthPoints}
                 onGrow={() => setState((s) => ({ ...s, growthPoints: s.growthPoints + 1 }))}
+                onResetGrowth={resetGrowth}
                 onQuickMemo={(text) => addMemo(text, '☀')}
                 onAddTodo={addTodo}
                 onToggleTodo={toggleTodo}
@@ -626,6 +665,14 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
           </button>
         ))}
       </nav>
+
+      {state.floatingPet && (
+        <FloatingPet
+          species={state.petSpecies}
+          theme={theme}
+          onPetInteract={() => setState((s) => ({ ...s, growthPoints: s.growthPoints + 1 }))}
+        />
+      )}
 
       {toast && (
         <div

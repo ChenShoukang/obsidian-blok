@@ -9,10 +9,12 @@ import {
   MemoItem,
   ModuleId,
   OracleMessage,
+  PetSpecies,
   ReviewCard,
   ShelfItem,
   ThemeId,
   TodoItem,
+  TreeSpecies,
 } from '../types';
 import { isCardDue } from '../utils/fsrs';
 import { OracleModule } from './OracleModule';
@@ -26,8 +28,15 @@ interface OverviewModuleProps {
   todos: TodoItem[];
   companionMode: CompanionMode;
   setCompanionMode: (m: CompanionMode) => void;
+  petSpecies: PetSpecies;
+  setPetSpecies: (s: PetSpecies) => void;
+  treeSpecies: TreeSpecies;
+  setTreeSpecies: (s: TreeSpecies) => void;
+  floatingPet: boolean;
+  onToggleFloatingPet: () => void;
   growthPoints: number;
   onGrow: () => void;
+  onResetGrowth: () => void;
   onQuickMemo: (text: string) => void;
   onAddTodo: (text: string) => void;
   onToggleTodo: (id: string) => void;
@@ -44,9 +53,9 @@ interface OverviewModuleProps {
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 const COMPANION_TABS: { id: CompanionMode; label: string }[] = [
-  { id: 'waves', label: '3D 光环' },
-  { id: 'bonsai', label: '盆景' },
-  { id: 'cat', label: '像素猫' },
+  { id: 'cat', label: '宠物' },
+  { id: 'bonsai', label: '种树' },
+  { id: 'waves', label: '光环' },
 ];
 
 export const OverviewModule: React.FC<OverviewModuleProps> = ({
@@ -58,8 +67,15 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   todos,
   companionMode,
   setCompanionMode,
+  petSpecies,
+  setPetSpecies,
+  treeSpecies,
+  setTreeSpecies,
+  floatingPet,
+  onToggleFloatingPet,
   growthPoints,
   onGrow,
+  onResetGrowth,
   onQuickMemo,
   onAddTodo,
   onToggleTodo,
@@ -173,7 +189,14 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
             mode={companionMode}
             theme={theme}
             growthPoints={growthPoints}
+            petSpecies={petSpecies}
+            treeSpecies={treeSpecies}
+            floatingPet={floatingPet}
+            onSelectPet={setPetSpecies}
+            onSelectTree={setTreeSpecies}
+            onToggleFloatingPet={onToggleFloatingPet}
             onInteract={onGrow}
+            onResetGrowth={onResetGrowth}
           />
         </div>
       </section>
