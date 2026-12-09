@@ -216,44 +216,50 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
         }
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          {feeds.map((f) => (
-            <div
-              key={f.id}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '5px 10px',
-                border: '1px solid var(--mo-border)',
-                background: 'var(--mo-bg)',
-                fontSize: 12,
-              }}
-            >
-              <strong>{f.title}</strong>
-              {f.lastFetched && (
-                <span className="mo-muted mo-mono" style={{ fontSize: 10 }}>
-                  {f.lastFetched.slice(5)}
-                </span>
-              )}
-              <button
-                type="button"
-                className="mo-btn mo-btn-sm"
-                style={{ padding: '2px 7px' }}
-                disabled={syncingId === f.id}
-                onClick={() => handleFetchFeed(f)}
+          {feeds.length === 0 ? (
+            <span className="mo-muted" style={{ fontSize: 12 }}>
+              暂无订阅源，点击右上角「+ 添加订阅」
+            </span>
+          ) : (
+            feeds.map((f) => (
+              <div
+                key={f.id}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '5px 10px',
+                  border: '1px solid var(--mo-border)',
+                  background: 'var(--mo-bg)',
+                  fontSize: 12,
+                }}
               >
-                {syncingId === f.id ? '拉取中...' : '刷新'}
-              </button>
-              <button
-                type="button"
-                className="mo-btn mo-btn-sm mo-btn-ghost"
-                style={{ padding: '2px 5px' }}
-                onClick={() => onDeleteFeed(f.id)}
-              >
-                ×
-              </button>
-            </div>
-          ))}
+                <strong>{f.title}</strong>
+                {f.lastFetched && (
+                  <span className="mo-muted mo-mono" style={{ fontSize: 10 }}>
+                    {f.lastFetched.slice(5)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="mo-btn mo-btn-sm"
+                  style={{ padding: '2px 7px' }}
+                  disabled={syncingId === f.id}
+                  onClick={() => handleFetchFeed(f)}
+                >
+                  {syncingId === f.id ? '拉取中...' : '刷新'}
+                </button>
+                <button
+                  type="button"
+                  className="mo-btn mo-btn-sm mo-btn-ghost"
+                  style={{ padding: '2px 5px' }}
+                  onClick={() => onDeleteFeed(f.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))
+          )}
         </div>
 
         {syncMsg && (

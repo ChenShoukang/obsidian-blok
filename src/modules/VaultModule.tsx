@@ -43,7 +43,6 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
   // Setup / Unlock form state
   const [passphrase, setPassphrase] = useState('');
   const [confirmPass, setConfirmPass] = useState('');
-  const [includeSamples, setIncludeSamples] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [decryptAnim, setDecryptAnim] = useState<string | null>(null);
 
@@ -149,9 +148,8 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
       setErrorMsg('两次输入的主密码不一致');
       return;
     }
-    const initialList = includeSamples ? seedEntries : [];
     const chosenPass = passphrase;
-    await persistEntries(initialList, chosenPass);
+    await persistEntries([], chosenPass);
     runDecryptScramble(() => {
       setActivePass(chosenPass);
       setUnlocked(true);
@@ -300,24 +298,6 @@ export const VaultModule: React.FC<VaultModuleProps> = ({
                 onChange={(e) => setConfirmPass(e.target.value)}
                 required
               />
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  fontSize: 12,
-                  color: 'var(--mo-fg-soft)',
-                  cursor: 'pointer',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={includeSamples}
-                  onChange={(e) => setIncludeSamples(e.target.checked)}
-                />
-                初始写入示例条项（可随时删除）
-              </label>
               <button type="submit" className="mo-btn mo-btn-primary">
                 创建并加密密码本 ↵
               </button>

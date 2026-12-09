@@ -378,35 +378,41 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
             }
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {todos.map((t) => (
-                <div key={t.id} className="mo-todo-row" onClick={() => onToggleTodo(t.id)}>
-                  <span
-                    style={{
-                      textDecoration: t.done ? 'line-through' : 'none',
-                      color: t.done ? 'var(--mo-muted)' : 'var(--mo-fg)',
-                      fontSize: 13,
-                    }}
-                  >
-                    <span
-                      className={`mo-mono ${t.done ? 'mo-muted' : 'mo-accent'}`}
-                      style={{ marginRight: 10, fontWeight: 600 }}
-                    >
-                      {t.done ? '[x]' : '[ ]'}
-                    </span>
-                    {t.text}
-                  </span>
-                  <button
-                    type="button"
-                    className="mo-btn mo-btn-sm mo-btn-ghost"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteTodo(t.id);
-                    }}
-                  >
-                    ×
-                  </button>
+              {todos.length === 0 ? (
+                <div className="mo-muted" style={{ padding: '14px 4px', fontSize: 12.5 }}>
+                  暂无待办
                 </div>
-              ))}
+              ) : (
+                todos.map((t) => (
+                  <div key={t.id} className="mo-todo-row" onClick={() => onToggleTodo(t.id)}>
+                    <span
+                      style={{
+                        textDecoration: t.done ? 'line-through' : 'none',
+                        color: t.done ? 'var(--mo-muted)' : 'var(--mo-fg)',
+                        fontSize: 13,
+                      }}
+                    >
+                      <span
+                        className={`mo-mono ${t.done ? 'mo-muted' : 'mo-accent'}`}
+                        style={{ marginRight: 10, fontWeight: 600 }}
+                      >
+                        {t.done ? '[x]' : '[ ]'}
+                      </span>
+                      {t.text}
+                    </span>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteTodo(t.id);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
 
             <form onSubmit={handleTodoSubmit} style={{ display: 'flex', gap: 8, marginTop: 14 }}>
@@ -439,25 +445,31 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
             }
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {memos.slice(0, 3).map((m, idx) => (
-                <div
-                  key={m.id}
-                  style={{
-                    paddingTop: idx === 0 ? 0 : 12,
-                    borderTop: idx === 0 ? 'none' : '1px solid var(--mo-border)',
-                  }}
-                >
-                  <div className="mo-memo-meta" style={{ marginBottom: 4 }}>
-                    <span>
-                      {m.mood} {m.createdAt.slice(5, 16).replace('T', ' ')}
-                    </span>
-                    <span>{m.tags.map((t) => `#${t}`).join(' ')}</span>
-                  </div>
-                  <div className="mo-memo-content" style={{ fontSize: 13 }}>
-                    {m.content}
-                  </div>
+              {memos.length === 0 ? (
+                <div className="mo-muted" style={{ padding: '14px 4px', fontSize: 12.5 }}>
+                  暂无笔记
                 </div>
-              ))}
+              ) : (
+                memos.slice(0, 3).map((m, idx) => (
+                  <div
+                    key={m.id}
+                    style={{
+                      paddingTop: idx === 0 ? 0 : 12,
+                      borderTop: idx === 0 ? 'none' : '1px solid var(--mo-border)',
+                    }}
+                  >
+                    <div className="mo-memo-meta" style={{ marginBottom: 4 }}>
+                      <span>
+                        {m.mood} {m.createdAt.slice(5, 16).replace('T', ' ')}
+                      </span>
+                      <span>{m.tags.map((t) => `#${t}`).join(' ')}</span>
+                    </div>
+                    <div className="mo-memo-content" style={{ fontSize: 13 }}>
+                      {m.content}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </AsciiBox>
         );
@@ -478,35 +490,41 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
             }
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {shelf.slice(0, 4).map((item, idx) => (
-                <div
-                  key={item.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: 10,
-                    paddingTop: idx === 0 ? 0 : 10,
-                    borderTop: idx === 0 ? 'none' : '1px solid var(--mo-border)',
-                  }}
-                >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>
-                      <span className="mo-accent mo-mono" style={{ fontSize: 11, marginRight: 6 }}>
-                        [{CAT_CN[item.category]}]
-                      </span>
-                      {item.title}
-                    </div>
-                    <div className="mo-muted" style={{ fontSize: 11.5 }}>
-                      {item.subtitle} · {item.progressLabel}
-                    </div>
-                  </div>
-                  <span className="mo-accent mo-mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                    {'★'.repeat(item.rating)}
-                    {'☆'.repeat(5 - item.rating)}
-                  </span>
+              {shelf.length === 0 ? (
+                <div className="mo-muted" style={{ padding: '14px 4px', fontSize: 12.5 }}>
+                  暂无影音记录
                 </div>
-              ))}
+              ) : (
+                shelf.slice(0, 4).map((item, idx) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      paddingTop: idx === 0 ? 0 : 10,
+                      borderTop: idx === 0 ? 'none' : '1px solid var(--mo-border)',
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>
+                        <span className="mo-accent mo-mono" style={{ fontSize: 11, marginRight: 6 }}>
+                          [{CAT_CN[item.category]}]
+                        </span>
+                        {item.title}
+                      </div>
+                      <div className="mo-muted" style={{ fontSize: 11.5 }}>
+                        {item.subtitle} · {item.progressLabel}
+                      </div>
+                    </div>
+                    <span className="mo-accent mo-mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                      {'★'.repeat(item.rating)}
+                      {'☆'.repeat(5 - item.rating)}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </AsciiBox>
         );

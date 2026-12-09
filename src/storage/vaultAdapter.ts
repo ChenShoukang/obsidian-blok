@@ -40,8 +40,8 @@ export const INITIAL_ORACLE_MESSAGES: OracleMessage[] = [
     id: 'init-1',
     role: 'assistant',
     timestamp: '就绪',
-    content: '◈ 已连接当前笔记库，可直接提问或点击上方快捷指令生成周报。',
-    citations: ['[[笔记]]', '[[影音]]', '[[待办]]'],
+    content: '◈ 助手已就绪，可直接提问或配置模型接口。',
+    citations: [],
   },
 ];
 
@@ -79,7 +79,7 @@ export const DEFAULT_PERSISTED_STATE: PersistedState = {
   treeSpecies: 'sakura',
   floatingPet: false,
   posterMode: 'ascii',
-  growthPoints: 5,
+  growthPoints: 0,
   todos: SEED_TODOS,
   memos: SEED_MEMOS,
   shelf: SEED_SHELF,
@@ -292,7 +292,7 @@ export function mergeWithDefaults(parsed: Partial<PersistedState> | null): Persi
   };
 }
 
-const STORAGE_KEY = 'blok-state-v6';
+const STORAGE_KEY = 'blok-state-v7';
 
 export function createBrowserStorageAdapter(): StorageAdapter {
   return {

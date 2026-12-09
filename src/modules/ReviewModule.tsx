@@ -377,14 +377,22 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
           </div>
         </AsciiBox>
       ) : (
-        <AsciiBox title="今日队列已清空" glyph="✓">
+        <AsciiBox title={cards.length === 0 ? '暂无卡片' : '今日队列已清空'} glyph={cards.length === 0 ? '∅' : '✓'}>
           <div style={{ textAlign: 'center', padding: '36px 12px' }}>
-            <pre className="mo-ascii-art" style={{ marginBottom: 14 }}>{`╭──────────────────────╮
+            {cards.length === 0 ? (
+              <div className="mo-muted" style={{ fontSize: 12.5 }}>
+                暂无复习卡片，点击右上角「+ 新建卡片」开始添加
+              </div>
+            ) : (
+              <>
+                <pre className="mo-ascii-art" style={{ marginBottom: 14 }}>{`╭──────────────────────╮
 │   ✓  今日复习已完成   │
 ╰──────────────────────╯`}</pre>
-            <div className="mo-muted" style={{ fontSize: 12 }}>
-              本卡组所有到期卡片均已按 FSRS 算法重新排期。
-            </div>
+                <div className="mo-muted" style={{ fontSize: 12 }}>
+                  本卡组所有到期卡片均已按 FSRS 算法重新排期。
+                </div>
+              </>
+            )}
           </div>
         </AsciiBox>
       )}

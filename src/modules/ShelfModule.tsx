@@ -564,74 +564,82 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
         </AsciiBox>
       )}
 
-      <div className="mo-shelf-grid">
-        {filtered.map((item) => (
-          <article key={item.id} className="mo-poster-card">
-            <AsciiPoster item={item} mode={posterMode} theme={theme} />
-            <div className="mo-poster-info">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                <div className="mo-poster-title">{item.title}</div>
-                <span className="mo-accent mo-mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                  {'★'.repeat(item.rating)}
-                  {'☆'.repeat(5 - item.rating)}
-                </span>
-              </div>
-              <div className="mo-muted" style={{ fontSize: 11 }}>
-                {item.subtitle} · {item.year} · {item.progressLabel}
-              </div>
-              <div className="mo-poster-review">{item.review}</div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingTop: 8,
-                  borderTop: '1px solid var(--mo-border)',
-                  marginTop: 4,
-                  gap: 6,
-                }}
-              >
-                <button
-                  type="button"
-                  className="mo-pill"
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => cycleStatus(item)}
-                  title="点击切换状态"
+      {filtered.length === 0 ? (
+        <AsciiBox title="书影音游" glyph="∅">
+          <div className="mo-muted" style={{ textAlign: 'center', padding: '28px 0' }}>
+            暂无记录，点击右上角「+ 新增 / 检索」添加
+          </div>
+        </AsciiBox>
+      ) : (
+        <div className="mo-shelf-grid">
+          {filtered.map((item) => (
+            <article key={item.id} className="mo-poster-card">
+              <AsciiPoster item={item} mode={posterMode} theme={theme} />
+              <div className="mo-poster-info">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                  <div className="mo-poster-title">{item.title}</div>
+                  <span className="mo-accent mo-mono" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                    {'★'.repeat(item.rating)}
+                    {'☆'.repeat(5 - item.rating)}
+                  </span>
+                </div>
+                <div className="mo-muted" style={{ fontSize: 11 }}>
+                  {item.subtitle} · {item.year} · {item.progressLabel}
+                </div>
+                <div className="mo-poster-review">{item.review}</div>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingTop: 8,
+                    borderTop: '1px solid var(--mo-border)',
+                    marginTop: 4,
+                    gap: 6,
+                  }}
                 >
-                  {STATUS_CN[item.status]}
-                </button>
-                <div style={{ display: 'flex', gap: 2 }}>
                   <button
                     type="button"
-                    className="mo-btn mo-btn-sm mo-btn-ghost"
-                    onClick={() => openEdit(item)}
+                    className="mo-pill"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => cycleStatus(item)}
+                    title="点击切换状态"
                   >
-                    编辑
+                    {STATUS_CN[item.status]}
                   </button>
-                  <button
-                    type="button"
-                    className="mo-btn mo-btn-sm mo-btn-ghost"
-                    onClick={() => {
-                      setShareItem(item);
-                      setCopiedCard(false);
-                    }}
-                  >
-                    卡片
-                  </button>
-                  <button
-                    type="button"
-                    className="mo-btn mo-btn-sm mo-btn-ghost"
-                    onClick={() => onDeleteShelfItem(item.id)}
-                    title="删除"
-                  >
-                    ×
-                  </button>
+                  <div style={{ display: 'flex', gap: 2 }}>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={() => openEdit(item)}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={() => {
+                        setShareItem(item);
+                        setCopiedCard(false);
+                      }}
+                    >
+                      卡片
+                    </button>
+                    <button
+                      type="button"
+                      className="mo-btn mo-btn-sm mo-btn-ghost"
+                      onClick={() => onDeleteShelfItem(item.id)}
+                      title="删除"
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </article>
-        ))}
-      </div>
+            </article>
+          ))}
+        </div>
+      )}
 
       {shareItem && (
         <div className="mo-overlay" onClick={() => setShareItem(null)}>
