@@ -1,17 +1,20 @@
-import { ANIME_ART_CLOSEUP, ANIME_ART_FULL } from '../data/animeArtAssets';
+import {
+  ANIME_ART_CRIMSON,
+  ANIME_ART_CRIMSON_CLOSE,
+  ANIME_ART_SILVER,
+  ANIME_ART_SILVER_CLOSE,
+} from '../data/animeArtAssets';
 import { AnimeColorTone, AnimeSceneId, AsciiShaderStyle, ThemeId } from '../types';
 
 /**
- * Pure Character-Based Anime ASCII / 2x4 Unicode Braille / Halftone Art Engine
+ * Pure Character-Based Anime ASCII / Atkinson Braille / Chafa Half-Block Engine
  *
- * Inspired by:
- * - blackwolf365/best-image-to-braille-converter (edge-aware 2x4 Unicode Braille U+2800)
- * - juanlouisr/anime-colorscripts & chafa (tasteful multi-tone terminal character coloring)
- * - ertdfgcvb/play.core (live interactive character fields)
+ * Combines three proven open-source terminal art pipelines with exact aspect-ratio correction:
+ * 1. Atkinson Error-Diffusion 2x4 Unicode Braille (U+2800..U+28FF) + true per-cell RGB color
+ * 2. High-density Typographic ASCII (Acerola selective rim edges + smooth luminance ramp)
+ * 3. Chafa / Fastfetch 1x2 Unicode Half-Block ('▀' U+2580) with top/bottom true RGB color
  *
- * Strictly 100% character/dot-matrix ASCII art (zero raw raster bitmap overlay).
- * Applies Sobel edge-enhancement + contrast shaping before Braille/ASCII quantization
- * so anime eyes, hair strands, and silhouettes stay razor-sharp in pure text glyphs.
+ * Strictly 100% pure character/glyph rendering (zero raw raster bitmap overlay).
  */
 
 const BRAILLE_BITS: readonly [
@@ -26,148 +29,148 @@ const BRAILLE_BITS: readonly [
   [0x40, 0x80],
 ];
 
-const BAYER_4X4 = [
-  [0, 8, 2, 10],
-  [12, 4, 14, 6],
-  [3, 11, 1, 9],
-  [15, 7, 13, 5],
-];
-
 const ASCII_RAMP = ' .·:;-=+*#%@';
+const SHIMMER_GLYPHS = ['✦', '✧', '/', '\\', '+', '·', '*'];
 
 export const ANIME_SCENE_LIST: {
   id: Exclude<AnimeSceneId, 'custom'>;
   label: string;
   code: string;
 }[] = [
-  { id: 'shrine', label: '银月少女', code: '01' },
-  { id: 'girl', label: '星眸特写', code: '02' },
-  { id: 'cyber', label: '雨夜少女', code: '03' },
-  { id: 'mecha', label: '幻梦棱镜', code: '04' },
+  { id: 'girl', label: '绯音少女', code: '01' },
+  { id: 'shrine', label: '星眸少女', code: '02' },
+  { id: 'mecha', label: '绯夜特写', code: '03' },
+  { id: 'cyber', label: '银发特写', code: '04' },
 ];
 
 export const SHADER_STYLE_LIST: { id: AsciiShaderStyle; label: string }[] = [
   { id: 'braille', label: '盲文' },
   { id: 'ascii', label: '字符' },
-  { id: 'halftone', label: '网点' },
+  { id: 'halftone', label: '色块' },
 ];
 
 export const ANIME_TONE_LIST: { id: AnimeColorTone; label: string }[] = [
-  { id: 'prism', label: '星彩' },
+  { id: 'prism', label: '原彩' },
   { id: 'moon', label: '月蓝' },
   { id: 'sakura', label: '樱粉' },
   { id: 'mono', label: '黑白' },
 ];
 
-interface AsciiPalette {
-  // 3-stop luminous gradient across the character art (dark bg)
-  darkStops: [string, string, string];
-  // 3-stop rich editorial ink gradient across the character art (light paper bg)
-  lightStops: [string, string, string];
-  // Edge highlight accent for crisp anime eyes & contour characters
-  darkEdge: string;
-  lightEdge: string;
-}
+type BuiltInKey = 'silver' | 'crimson' | 'silverClose' | 'crimsonClose';
 
-const ASCII_PALETTES: Record<AnimeColorTone, AsciiPalette> = {
-  prism: {
-    // Soft luminous cyber-anime gradient: ice cyan -> pearl sakura -> lavender
-    darkStops: ['#7dd3fc', '#f5c2d9', '#c4b5fd'],
-    lightStops: ['#1d4ed8', '#be185d', '#6d28d9'],
-    darkEdge: '#f8fafc',
-    lightEdge: '#0f172a',
-  },
-  moon: {
-    darkStops: ['#60a5fa', '#bae6fd', '#818cf8'],
-    lightStops: ['#1e3a8a', '#0284c7', '#4338ca'],
-    darkEdge: '#f0f9ff',
-    lightEdge: '#0c1e3a',
-  },
-  sakura: {
-    darkStops: ['#f472b6', '#fbcfe8', '#c084fc'],
-    lightStops: ['#9d174d', '#db2777', '#7e22ce'],
-    darkEdge: '#fff1f2',
-    lightEdge: '#4c0519',
-  },
-  mono: {
-    darkStops: ['#a3a3a3', '#f5f5f5', '#b8b8b8'],
-    lightStops: ['#404040', '#0a0a0a', '#525252'],
-    darkEdge: '#ffffff',
-    lightEdge: '#000000',
-  },
+const builtInCache: Partial<Record<BuiltInKey, HTMLImageElement>> = {};
+
+const BUILT_IN_SOURCES: Record<BuiltInKey, string> = {
+  silver: ANIME_ART_SILVER,
+  crimson: ANIME_ART_CRIMSON,
+  silverClose: ANIME_ART_SILVER_CLOSE,
+  crimsonClose: ANIME_ART_CRIMSON_CLOSE,
 };
 
-let fullArtImg: HTMLImageElement | null = null;
-let closeupArtImg: HTMLImageElement | null = null;
-
-function getBuiltInImage(kind: 'full' | 'closeup'): HTMLImageElement | null {
+function getBuiltInImage(key: BuiltInKey): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
-  if (kind === 'full') {
-    if (!fullArtImg) {
-      fullArtImg = new Image();
-      fullArtImg.src = ANIME_ART_FULL;
-    }
-    return fullArtImg;
+  if (!builtInCache[key]) {
+    const img = new Image();
+    img.src = BUILT_IN_SOURCES[key];
+    builtInCache[key] = img;
   }
-  if (!closeupArtImg) {
-    closeupArtImg = new Image();
-    closeupArtImg.src = ANIME_ART_CLOSEUP;
-  }
-  return closeupArtImg;
+  return builtInCache[key]!;
 }
 
 if (typeof Image !== 'undefined') {
-  getBuiltInImage('full');
-  getBuiltInImage('closeup');
+  (Object.keys(BUILT_IN_SOURCES) as BuiltInKey[]).forEach((k) => getBuiltInImage(k));
+}
+
+function sceneToAssetKey(scene: AnimeSceneId): BuiltInKey {
+  switch (scene) {
+    case 'girl':
+      return 'crimson';
+    case 'shrine':
+      return 'silver';
+    case 'mecha':
+      return 'crimsonClose';
+    case 'cyber':
+      return 'silverClose';
+    default:
+      return 'crimson';
+  }
 }
 
 /**
- * Enhances anime ink lines & facial features via fast 3x3 Sobel + unsharp edge carving,
- * preventing flat bright cheeks from washing out eyes and bangs in Braille/ASCII characters.
+ * Computes luminance + 3x3 Sobel directional gradients + local dark-ink stroke detector.
  */
-function enhanceAnimeLuminance(
-  rawLuma: Uint8Array,
+function analyzeAnimeField(
+  rgba: Uint8ClampedArray,
   w: number,
   h: number
-): { luma: Uint8Array; edges: Uint8Array } {
-  const luma = new Uint8Array(w * h);
-  const edges = new Uint8Array(w * h);
+): {
+  luma: Uint8Array;
+  edgeMag: Uint8Array;
+  edgeAngle: Float32Array;
+  darkInk: Uint8Array;
+} {
+  const n = w * h;
+  const raw = new Uint8Array(n);
+  for (let i = 0, p = 0; i < rgba.length; i += 4, p++) {
+    raw[p] = Math.round(rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114);
+  }
+
+  const luma = new Uint8Array(n);
+  const edgeMag = new Uint8Array(n);
+  const edgeAngle = new Float32Array(n);
+  const darkInk = new Uint8Array(n);
 
   for (let y = 0; y < h; y++) {
-    const ym = Math.max(0, y - 1);
-    const yp = Math.min(h - 1, y + 1);
+    const ym = y > 0 ? y - 1 : 0;
+    const yp = y < h - 1 ? y + 1 : h - 1;
     for (let x = 0; x < w; x++) {
-      const xm = Math.max(0, x - 1);
-      const xp = Math.min(w - 1, x + 1);
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < w - 1 ? x + 1 : w - 1;
       const idx = y * w + x;
-      const c = rawLuma[idx];
+      const c = raw[idx];
 
-      // 3x3 Sobel gradient magnitude for crisp anime lineart detection
-      const tl = rawLuma[ym * w + xm];
-      const tc = rawLuma[ym * w + x];
-      const tr = rawLuma[ym * w + xp];
-      const ml = rawLuma[y * w + xm];
-      const mr = rawLuma[y * w + xp];
-      const bl = rawLuma[yp * w + xm];
-      const bc = rawLuma[yp * w + x];
-      const br = rawLuma[yp * w + xp];
+      const tl = raw[ym * w + xm];
+      const tc = raw[ym * w + x];
+      const tr = raw[ym * w + xp];
+      const ml = raw[y * w + xm];
+      const mr = raw[y * w + xp];
+      const bl = raw[yp * w + xm];
+      const bc = raw[yp * w + x];
+      const br = raw[yp * w + xp];
 
       const gx = -tl - 2 * ml - bl + tr + 2 * mr + br;
       const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
-      const mag = Math.min(255, Math.round(Math.hypot(gx, gy) * 0.42));
-      edges[idx] = mag;
+      const mag = Math.min(255, Math.round(Math.hypot(gx, gy) * 0.36));
+      edgeMag[idx] = mag;
+      edgeAngle[idx] = Math.atan2(gy, gx);
 
-      // Carve dark anime ink lines crisply while preserving smooth highlight shading
-      const avg = (tl + tc + tr + ml + mr + bl + bc + br) / 8;
-      const localContrast = c + (c - avg) * 0.65;
-      // Slightly soften flat bright areas so eyes & hair ink contours stand out in Braille
-      const shaped = localContrast * 0.86 + (mag > 48 && c > 60 ? mag * 0.25 : 0);
-      luma[idx] = Math.max(0, Math.min(255, Math.round(shaped)));
+      const avg = (tl + tc + tr + ml + mr + bl + bc + br) * 0.125;
+      const ink = avg > 24 ? Math.max(0, Math.min(255, Math.round((avg - c) * 2.0))) : 0;
+      darkInk[idx] = ink;
+
+      // Preserve delicate anime shadows & facial lines without clipping bright cheeks
+      const sharpened = c + (c - avg) * 0.45 - ink * 0.2;
+      luma[idx] = Math.max(0, Math.min(255, Math.round(sharpened)));
     }
   }
-  return { luma, edges };
+
+  return { luma, edgeMag, edgeAngle, darkInk };
 }
 
+function angleToEdgeGlyph(gradAngle: number): string {
+  let t = gradAngle + Math.PI * 0.5;
+  while (t < 0) t += Math.PI;
+  while (t >= Math.PI) t -= Math.PI;
+  const deg = (t * 180) / Math.PI;
+  if (deg < 22.5 || deg >= 157.5) return '─';
+  if (deg < 67.5) return '\\';
+  if (deg < 112.5) return '|';
+  return '/';
+}
+
+/**
+ * Bill Atkinson's error-diffusion dithering into 2x4 Unicode Braille characters.
+ */
 export function luminanceToBrailleLines(
   luma: Uint8Array,
   srcW: number,
@@ -176,6 +179,34 @@ export function luminanceToBrailleLines(
   rows: number,
   useDither = true
 ): string[] {
+  const work = new Float32Array(srcW * srcH);
+  for (let i = 0; i < luma.length; i++) work[i] = luma[i];
+
+  const bin = new Uint8Array(srcW * srcH);
+  const threshold = 88;
+
+  for (let y = 0; y < srcH; y++) {
+    for (let x = 0; x < srcW; x++) {
+      const idx = y * srcW + x;
+      const oldVal = work[idx];
+      const on = oldVal > threshold ? 255 : 0;
+      bin[idx] = on ? 1 : 0;
+      if (useDither && oldVal > 12) {
+        const err = (oldVal - on) / 8;
+        if (x + 1 < srcW) work[idx + 1] += err;
+        if (x + 2 < srcW) work[idx + 2] += err;
+        if (y + 1 < srcH) {
+          if (x > 0) work[(y + 1) * srcW + x - 1] += err;
+          work[(y + 1) * srcW + x] += err;
+          if (x + 1 < srcW) work[(y + 1) * srcW + x + 1] += err;
+        }
+        if (y + 2 < srcH) {
+          work[(y + 2) * srcW + x] += err;
+        }
+      }
+    }
+  }
+
   const lines: string[] = [];
   for (let r = 0; r < rows; r++) {
     let line = '';
@@ -185,9 +216,7 @@ export function luminanceToBrailleLines(
         const y = Math.min(srcH - 1, r * 4 + py);
         for (let px = 0; px < 2; px++) {
           const x = Math.min(srcW - 1, c * 2 + px);
-          const v = luma[y * srcW + x];
-          const threshold = useDither ? ((BAYER_4X4[y & 3][x & 3] + 0.5) / 16) * 232 + 16 : 120;
-          if (v > threshold) {
+          if (bin[y * srcW + x]) {
             code |= BRAILLE_BITS[py][px];
           }
         }
@@ -223,111 +252,126 @@ export function luminanceToAsciiLines(
   return lines;
 }
 
-function drawCoverImage(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  w: number,
-  h: number,
-  shiftX: number,
-  shiftY: number,
-  alignRight = true
-): void {
-  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
-  const boxRatio = w / Math.max(1, h);
-  let dw = w;
-  let dh = h;
-  let dx = 0;
-  let dy = 0;
-  if (imgRatio > boxRatio) {
-    dh = h;
-    dw = h * imgRatio;
-    dx = alignRight ? w - dw : (w - dw) * 0.5;
-  } else {
-    dw = w;
-    dh = w / imgRatio;
-    dy = (h - dh) * 0.5;
+function resolveCellColor(
+  r: number,
+  g: number,
+  b: number,
+  luma: number,
+  isEdge: boolean,
+  isLight: boolean,
+  tone: AnimeColorTone
+): string {
+  if (tone === 'mono') {
+    if (isLight) {
+      const v = Math.max(12, Math.min(132, Math.round(148 - luma * 0.54 - (isEdge ? 24 : 0))));
+      return `rgb(${v},${v},${v})`;
+    }
+    const v = Math.max(88, Math.min(252, Math.round(94 + luma * 0.64 + (isEdge ? 22 : 0))));
+    return `rgb(${v},${v},${v})`;
   }
-  ctx.drawImage(img, dx + shiftX, dy + shiftY, dw, dh);
+
+  if (tone === 'moon') {
+    if (isLight) {
+      const k = Math.min(1, luma / 255);
+      return `rgb(${Math.round(28 + (1 - k) * 28)},${Math.round(76 + k * 34)},${Math.round(154 + k * 42)})`;
+    }
+    const k = Math.min(1, luma / 255);
+    const boost = isEdge ? 22 : 0;
+    return `rgb(${Math.min(255, Math.round(88 + k * 116 + boost))},${Math.min(255, Math.round(166 + k * 78 + boost))},${Math.min(255, Math.round(236 + k * 19))})`;
+  }
+
+  if (tone === 'sakura') {
+    if (isLight) {
+      const k = Math.min(1, luma / 255);
+      return `rgb(${Math.round(166 + k * 28)},${Math.round(36 + k * 34)},${Math.round(94 + k * 34)})`;
+    }
+    const k = Math.min(1, luma / 255);
+    const boost = isEdge ? 20 : 0;
+    return `rgb(${Math.min(255, Math.round(212 + k * 43))},${Math.min(255, Math.round(124 + k * 88 + boost))},${Math.min(255, Math.round(174 + k * 64 + boost))})`;
+  }
+
+  // 'prism' (原彩) — Authentic chafa/fastfetch true-color anime pixel sampling
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+  const mid = (maxC + minC) * 0.5;
+
+  if (!isLight) {
+    const satBoost = 1.24;
+    let nr = mid + (r - mid) * satBoost;
+    let ng = mid + (g - mid) * satBoost;
+    let nb = mid + (b - mid) * satBoost;
+    const lift = luma < 72 ? 32 : 12;
+    const edgeLift = isEdge ? 16 : 0;
+    nr = Math.max(0, Math.min(255, Math.round(nr + lift + edgeLift)));
+    ng = Math.max(0, Math.min(255, Math.round(ng + lift + edgeLift)));
+    nb = Math.max(0, Math.min(255, Math.round(nb + lift + edgeLift)));
+    return `rgb(${nr},${ng},${nb})`;
+  }
+
+  // Light mode editorial ink: preserves true anime hues cleanly on warm archival paper
+  const inkBoost = sat > 0.14 ? 1.45 : 1.0;
+  const nr = Math.max(0, Math.min(255, mid + (r - mid) * inkBoost));
+  const ng = Math.max(0, Math.min(255, mid + (g - mid) * inkBoost));
+  const nb = Math.max(0, Math.min(255, mid + (b - mid) * inkBoost));
+  const scale = isEdge ? 0.5 : 0.62;
+  const ir = Math.max(12, Math.min(182, Math.round(nr * scale)));
+  const ig = Math.max(12, Math.min(172, Math.round(ng * scale)));
+  const ib = Math.max(18, Math.min(192, Math.round(nb * scale)));
+  return `rgb(${ir},${ig},${ib})`;
 }
 
-export function drawAnimeSceneToOffscreen(
+/**
+ * Draws the portrait onto the offscreen sampling canvas with EXACT geometric aspect-ratio
+ * correction (`pixelAspect = subPixelH / subPixelW`) so portraits NEVER stretch or squish
+ * in Braille, ASCII, or Chafa Half-Block modes!
+ */
+function drawPortraitToOffscreen(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
+  pixelAspect: number,
   scene: AnimeSceneId,
   t: number,
   pointerX: number,
   pointerY: number,
-  customImage: HTMLImageElement | null
+  customImage: HTMLImageElement | null,
+  panoramic: boolean
 ): void {
   ctx.save();
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, w, h);
 
-  const px = pointerX * 3.5;
-  const py = pointerY * 2 + Math.sin(t * 1.1) * 1.1;
+  const img =
+    scene === 'custom' && customImage && customImage.complete && customImage.naturalWidth > 0
+      ? customImage
+      : getBuiltInImage(sceneToAssetKey(scene));
 
-  if (scene === 'custom' && customImage && customImage.complete && customImage.naturalWidth > 0) {
-    drawCoverImage(ctx, customImage, w, h, px, py, false);
-    ctx.restore();
-    return;
-  }
+  const shiftX = pointerX * (panoramic ? 2.6 : 2.0);
+  const shiftY = pointerY * 1.4 + Math.sin(t * 1.1) * 0.9;
 
-  const useCloseup = scene === 'girl' || scene === 'mecha';
-  const baseImg = getBuiltInImage(useCloseup ? 'closeup' : 'full');
-
-  if (baseImg && baseImg.complete && baseImg.naturalWidth > 0) {
-    drawCoverImage(ctx, baseImg, w, h, px, py, true);
-  }
-
-  if (scene === 'shrine' || scene === 'girl') {
-    const count = scene === 'girl' ? 18 : 22;
-    for (let i = 0; i < count; i++) {
-      const sx = ((w * 0.44 + ((i * 53 + t * (6 + (i % 4) * 2)) % (w * 0.56))) + w) % w;
-      const sy = (i * 29 + t * (3.5 + (i % 3) * 1.5) + Math.sin(t * 1.4 + i) * 4) % h;
-      const pulse = 0.35 + 0.65 * Math.sin(t * 2.6 + i * 1.9);
-      ctx.fillStyle = `rgba(255,255,255,${pulse.toFixed(2)})`;
-      if (i % 4 === 0) {
-        ctx.fillRect(sx - 2, sy, 5, 1);
-        ctx.fillRect(sx, sy - 2, 1, 5);
+  if (img && img.complete && img.naturalWidth > 0) {
+    // True geometric ratio in offscreen pixel units
+    const imgRatio = (img.naturalWidth / Math.max(1, img.naturalHeight)) * pixelAspect;
+    if (panoramic) {
+      // Anchor gracefully below the top-right rail with generous right breathing room
+      const dh = h * 0.92;
+      const dw = dh * imgRatio;
+      const dx = Math.max(w * 0.48, w - dw - w * 0.045);
+      const dy = h - dh + h * 0.025;
+      ctx.drawImage(img, dx + shiftX, dy + shiftY, dw, dh);
+    } else {
+      const boxRatio = w / Math.max(1, h);
+      let dw = w;
+      let dh = h;
+      if (imgRatio > boxRatio) {
+        dw = w * 0.92;
+        dh = dw / imgRatio;
       } else {
-        ctx.fillRect(sx, sy, 1.8, 1.8);
+        dh = h * 0.94;
+        dw = dh * imgRatio;
       }
-    }
-  } else if (scene === 'cyber') {
-    ctx.strokeStyle = 'rgba(255,255,255,0.68)';
-    ctx.lineWidth = 1.1;
-    for (let i = 0; i < 36; i++) {
-      const rx = w * 0.38 + ((i * 23 + t * 28) % (w * 0.66));
-      const ry = ((i * 31 + t * 115) % (h + 24)) - 12;
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 5, ry + 13);
-      ctx.stroke();
-    }
-  } else if (scene === 'mecha') {
-    const cx = w * 0.74 + pointerX * 4;
-    const cy = h * 0.5 + pointerY * 2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.52)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, h * 0.62, h * 0.22, -0.32 + Math.sin(t * 0.5) * 0.08, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, h * 0.76, h * 0.28, 0.24 - Math.sin(t * 0.4) * 0.06, 0, Math.PI * 2);
-    ctx.stroke();
-
-    for (let i = 0; i < 14; i++) {
-      const a = t * 0.45 + (i / 14) * Math.PI * 2;
-      const sx = cx + Math.cos(a) * h * 0.68;
-      const sy = cy + Math.sin(a) * h * 0.28;
-      if (sx > w * 0.36 && sx < w - 2 && sy > 2 && sy < h - 2) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(sx - 1.5, sy, 4, 1);
-        ctx.fillRect(sx, sy - 1.5, 1, 4);
-      }
+      ctx.drawImage(img, (w - dw) * 0.5 + shiftX, (h - dh) * 0.5 + shiftY, dw, dh);
     }
   }
 
@@ -335,8 +379,10 @@ export function drawAnimeSceneToOffscreen(
 }
 
 /**
- * Pure ASCII / Braille / Halftone renderer with tasteful multi-tone anime character coloring.
- * Zero raw bitmap overlay — every single pixel is rendered as crisp typographic ASCII / Braille / Halftone!
+ * Main Pure-Character Anime Renderer:
+ * - 'braille'  : Silky high-density 2x4 Unicode Braille with Atkinson dithering + true per-cell RGB
+ * - 'ascii'    : Ultra-crisp aspect-corrected typographic ASCII + selective Acerola rim contours
+ * - 'halftone' : Authentic Chafa/Fastfetch 1x2 Unicode Half-Block ('▀') mosaic with true dual-RGB
  */
 export function renderAnimeFrameToCanvas(
   displayCtx: CanvasRenderingContext2D,
@@ -354,22 +400,27 @@ export function renderAnimeFrameToCanvas(
   tone: AnimeColorTone = 'prism'
 ): void {
   const isLight = theme === 'paper';
-  const bg = isLight ? '#f5f5f5' : '#070707';
-  const pal = ASCII_PALETTES[tone] || ASCII_PALETTES.prism;
-  const isCustomColor = scene === 'custom' && tone !== 'mono';
+  const bg = isLight ? '#f7f7f5' : '#060607';
 
   displayCtx.fillStyle = bg;
   displayCtx.fillRect(0, 0, displayW, displayH);
 
-  const fontSize = style === 'braille' ? 10.6 : 8.8;
-  const charW = style === 'braille' ? 6.2 : 5.3;
-  const lineH = style === 'braille' ? 11.2 : 9.4;
+  // Calibrated typographic cell geometry per render mode
+  const charW = style === 'braille' ? 5.0 : style === 'halftone' ? 5.2 : 4.5;
+  const lineH = style === 'braille' ? 8.4 : style === 'halftone' ? 8.8 : 7.4;
+  const fontSize = style === 'braille' ? 9.6 : style === 'halftone' ? 8.8 : 7.4;
 
-  const cols = Math.max(40, Math.min(168, Math.floor((displayW - 8) / charW)));
-  const rows = Math.max(12, Math.min(32, Math.floor((displayH - 8) / lineH)));
+  const cols = Math.max(48, Math.min(220, Math.floor((displayW - 6) / charW)));
+  const rows = Math.max(20, Math.min(48, Math.floor((displayH - 6) / lineH)));
 
-  const srcW = cols * 2;
-  const srcH = rows * 4;
+  // Exact offscreen sampling grid & geometric pixelAspect correction!
+  const subX = style === 'braille' ? 2 : 1;
+  const subY = style === 'braille' ? 4 : style === 'halftone' ? 2 : 1;
+  const srcW = cols * subX;
+  const srcH = rows * subY;
+  // Each offscreen pixel maps to (charW / subX) wide by (lineH / subY) tall on screen
+  const pixelAspect = (lineH / subY) / (charW / subX);
+
   if (offscreenCanvas.width !== srcW || offscreenCanvas.height !== srcH) {
     offscreenCanvas.width = srcW;
     offscreenCanvas.height = srcH;
@@ -377,130 +428,207 @@ export function renderAnimeFrameToCanvas(
   const offCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
   if (!offCtx) return;
 
-  drawAnimeSceneToOffscreen(offCtx, srcW, srcH, scene, t, pointerNormX, pointerNormY, customImage);
+  drawPortraitToOffscreen(
+    offCtx,
+    srcW,
+    srcH,
+    pixelAspect,
+    scene,
+    t,
+    pointerNormX,
+    pointerNormY,
+    customImage,
+    panoramicFade
+  );
+
   const imgData = offCtx.getImageData(0, 0, srcW, srcH).data;
-  const rawLuma = new Uint8Array(srcW * srcH);
-  for (let i = 0, p = 0; i < imgData.length; i += 4, p++) {
-    rawLuma[p] = Math.round(imgData[i] * 0.299 + imgData[i + 1] * 0.587 + imgData[i + 2] * 0.114);
-  }
+  const { luma, edgeMag, edgeAngle, darkInk } = analyzeAnimeField(imgData, srcW, srcH);
 
-  // Edge-aware anime contrast shaping so eyes, lashes, hair strands & moon stay ultra-sharp!
-  const { luma, edges } = enhanceAnimeLuminance(rawLuma, srcW, srcH);
+  const startX = Math.floor((displayW - cols * charW) * 0.5);
+  const startY = Math.floor((displayH - rows * lineH) * 0.5);
 
-  const startX = Math.floor((displayW - cols * charW) / 2);
-  const startY = Math.floor((displayH - rows * lineH) / 2);
+  const pointerActive = Math.abs(pointerNormX) > 0.001 || Math.abs(pointerNormY) > 0.001;
+  const cursorCol = ((pointerNormX + 1) * 0.5) * cols;
+  const cursorRow = ((pointerNormY + 1) * 0.5) * rows;
 
-  // Build sweeping anime color gradient across the character art
-  const grad = displayCtx.createLinearGradient(displayW * 0.44, 0, displayW, displayH);
-  const stops = isLight ? pal.lightStops : pal.darkStops;
-  grad.addColorStop(0, stops[0]);
-  grad.addColorStop(0.5, stops[1]);
-  grad.addColorStop(1, stops[2]);
+  displayCtx.font = `${fontSize}px "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace`;
+  displayCtx.textBaseline = 'top';
 
-  if (style === 'halftone') {
-    const maxR = Math.min(charW, lineH) * 0.46;
+  if (style === 'braille') {
+    const lines = luminanceToBrailleLines(luma, srcW, srcH, cols, rows, true);
     for (let r = 0; r < rows; r++) {
-      const sy = Math.min(srcH - 1, Math.floor((r + 0.5) * 4));
+      const sy = Math.min(srcH - 1, r * 4 + 2);
+      const rowStr = lines[r];
+      const py = startY + r * lineH;
       for (let c = 0; c < cols; c++) {
-        const sx = Math.min(srcW - 1, Math.floor((c + 0.5) * 2));
+        const ch = rowStr[c];
+        if (ch === '\u2800') continue;
+        const sx = Math.min(srcW - 1, c * 2 + 1);
         const pIdx = sy * srcW + sx;
-        const v = luma[pIdx] / 255;
-        if (v < 0.08) continue;
-        if (isCustomColor) {
-          const off4 = pIdx * 4;
-          displayCtx.fillStyle = `rgb(${imgData[off4]},${imgData[off4 + 1]},${imgData[off4 + 2]})`;
-        } else {
-          displayCtx.fillStyle = edges[pIdx] > 85 ? (isLight ? pal.lightEdge : pal.darkEdge) : grad;
-        }
-        const rad = Math.sqrt(v) * maxR;
-        displayCtx.beginPath();
-        displayCtx.arc(
-          startX + (c + 0.5) * charW,
-          startY + (r + 0.5) * lineH,
-          rad,
-          0,
-          Math.PI * 2
+        const lv = luma[pIdx];
+        if (lv < 14 && edgeMag[pIdx] < 36) continue;
+
+        const off4 = pIdx * 4;
+        const isEdge = edgeMag[pIdx] > 76 || darkInk[pIdx] > 56;
+        let drawCh = ch;
+        let color = resolveCellColor(
+          imgData[off4],
+          imgData[off4 + 1],
+          imgData[off4 + 2],
+          lv,
+          isEdge,
+          isLight,
+          tone
         );
-        displayCtx.fill();
+
+        if (pointerActive) {
+          const dist = Math.hypot((c - cursorCol) * 0.65, r - cursorRow);
+          if (dist < 4.2 && ((c * 13 + r * 7 + Math.floor(t * 9)) % 7 === 0)) {
+            drawCh = SHIMMER_GLYPHS[(c + r + Math.floor(t * 7)) % SHIMMER_GLYPHS.length];
+            color = isLight ? '#0f172a' : '#ffffff';
+          }
+        }
+
+        displayCtx.fillStyle = color;
+        displayCtx.fillText(drawCh, startX + c * charW, py);
+      }
+    }
+  } else if (style === 'halftone') {
+    // Authentic Chafa / Fastfetch 1x2 Unicode Half-Block ('▀') True-Color Terminal Mosaic
+    const cellGap = 0.65;
+    const halfH = (lineH - cellGap) * 0.5;
+    const drawW = charW - cellGap;
+    for (let r = 0; r < rows; r++) {
+      const py = startY + r * lineH;
+      const topY = r * 2;
+      const botY = Math.min(srcH - 1, topY + 1);
+      for (let c = 0; c < cols; c++) {
+        const topIdx = topY * srcW + c;
+        const botIdx = botY * srcW + c;
+        const topL = luma[topIdx];
+        const botL = luma[botIdx];
+        if (topL < 14 && botL < 14) continue;
+
+        const px = startX + c * charW;
+        if (topL >= 14) {
+          const o4 = topIdx * 4;
+          displayCtx.fillStyle = resolveCellColor(
+            imgData[o4],
+            imgData[o4 + 1],
+            imgData[o4 + 2],
+            topL,
+            edgeMag[topIdx] > 80,
+            isLight,
+            tone
+          );
+          displayCtx.fillRect(px, py, drawW, halfH);
+        }
+        if (botL >= 14) {
+          const o4 = botIdx * 4;
+          displayCtx.fillStyle = resolveCellColor(
+            imgData[o4],
+            imgData[o4 + 1],
+            imgData[o4 + 2],
+            botL,
+            edgeMag[botIdx] > 80,
+            isLight,
+            tone
+          );
+          displayCtx.fillRect(px, py + halfH, drawW, halfH);
+        }
       }
     }
   } else {
-    const lines =
-      style === 'braille'
-        ? luminanceToBrailleLines(luma, srcW, srcH, cols, rows, true)
-        : luminanceToAsciiLines(luma, srcW, srcH, cols, rows);
+    // Aspect-corrected, ultra-clean Typographic ASCII with selective Acerola silhouette contours
+    for (let r = 0; r < rows; r++) {
+      const py = startY + r * lineH;
+      for (let c = 0; c < cols; c++) {
+        const pIdx = r * srcW + c;
+        const lv = luma[pIdx];
+        const em = edgeMag[pIdx];
+        const ink = darkInk[pIdx];
+        if (lv < 14 && em < 36) continue;
 
-    displayCtx.font = `${fontSize}px "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace`;
-    displayCtx.textBaseline = 'top';
-
-    if (isCustomColor) {
-      // True per-cell RGB colored ASCII / Braille for uploaded anime images!
-      for (let r = 0; r < lines.length; r++) {
-        const sy = Math.min(srcH - 1, Math.floor((r + 0.5) * 4));
-        const rowStr = lines[r];
-        for (let c = 0; c < rowStr.length; c++) {
-          const ch = rowStr[c];
-          if (ch === ' ' || ch === '\u2800') continue;
-          const sx = Math.min(srcW - 1, Math.floor((c + 0.5) * 2));
-          const off4 = (sy * srcW + sx) * 4;
-          displayCtx.fillStyle = `rgb(${imgData[off4]},${imgData[off4 + 1]},${imgData[off4 + 2]})`;
-          displayCtx.fillText(ch, startX + c * charW, startY + r * lineH);
+        const off4 = pIdx * 4;
+        let ch: string;
+        const isSilhouetteEdge = em > 125 && lv > 28;
+        if (isSilhouetteEdge) {
+          ch = angleToEdgeGlyph(edgeAngle[pIdx]);
+        } else if (ink > 72 && lv > 24) {
+          ch = ink > 120 ? '#' : ':';
+        } else {
+          const idx = Math.min(
+            ASCII_RAMP.length - 1,
+            Math.max(1, Math.floor((lv / 255) * ASCII_RAMP.length))
+          );
+          ch = ASCII_RAMP[idx];
         }
-      }
-    } else {
-      // Base multi-tone anime colored character layer
-      displayCtx.fillStyle = grad;
-      for (let r = 0; r < lines.length; r++) {
-        displayCtx.fillText(lines[r], startX, startY + r * lineH);
-      }
 
-      // Crisp edge-accent pass on high-detail anime contour cells (eyes, crescent moon, hair rim)
-      displayCtx.fillStyle = isLight ? pal.lightEdge : pal.darkEdge;
-      for (let r = 0; r < lines.length; r++) {
-        const sy = Math.min(srcH - 1, Math.floor((r + 0.5) * 4));
-        const rowStr = lines[r];
-        for (let c = 0; c < rowStr.length; c++) {
-          const ch = rowStr[c];
-          if (ch === ' ' || ch === '\u2800') continue;
-          const sx = Math.min(srcW - 1, Math.floor((c + 0.5) * 2));
-          if (edges[sy * srcW + sx] > 92) {
-            displayCtx.fillText(ch, startX + c * charW, startY + r * lineH);
+        let color = resolveCellColor(
+          imgData[off4],
+          imgData[off4 + 1],
+          imgData[off4 + 2],
+          lv,
+          isSilhouetteEdge || ink > 72,
+          isLight,
+          tone
+        );
+
+        if (pointerActive) {
+          const dist = Math.hypot((c - cursorCol) * 0.65, r - cursorRow);
+          if (dist < 4.2 && ((c * 11 + r * 5 + Math.floor(t * 9)) % 6 === 0)) {
+            ch = SHIMMER_GLYPHS[(c + r + Math.floor(t * 8)) % SHIMMER_GLYPHS.length];
+            color = isLight ? '#0f172a' : '#ffffff';
           }
         }
+
+        displayCtx.fillStyle = color;
+        displayCtx.fillText(ch, startX + c * charW, py);
       }
     }
   }
 
-  // Drifting colored ASCII starlight glyphs (✦ ✧ ⋆) woven into the negative space
-  displayCtx.font = '11px "JetBrains Mono", ui-monospace, monospace';
-  displayCtx.textBaseline = 'top';
-  const sparkChars = ['✦', '✧', '·', '⋆'];
-  for (let i = 0; i < 10; i++) {
+  // Quiet drifting ASCII starlight in the middle breathing space
+  displayCtx.font = '10px "JetBrains Mono", ui-monospace, monospace';
+  const starAccent =
+    tone === 'mono'
+      ? isLight
+        ? '#525252'
+        : '#a3a3a3'
+      : tone === 'sakura'
+        ? isLight
+          ? '#be185d'
+          : '#f472b6'
+        : isLight
+          ? '#0284c7'
+          : '#7dd3fc';
+
+  const sparkGlyphs = ['·', '⋆', '✧', '·', '✦'];
+  for (let i = 0; i < 7; i++) {
     const sx =
-      ((displayW * 0.4 + ((i * 71 + t * (8 + (i % 3) * 3)) % (displayW * 0.58))) + displayW) %
-      displayW;
-    const sy = (i * 41 + t * (4 + (i % 4) * 2) + Math.sin(t * 1.3 + i) * 5) % (displayH - 32);
-    const alpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.7));
+      displayW * 0.42 + (((i * 73 + t * (5 + (i % 3) * 2)) % (displayW * 0.5)) + displayW * 0.5) % (displayW * 0.5);
+    const sy = (i * 39 + t * (2.5 + (i % 3) * 1.4) + Math.sin(t * 1.2 + i) * 4) % (displayH - 18);
+    const alpha = 0.14 + 0.34 * (0.5 + 0.5 * Math.sin(t * 2.0 + i * 2.1));
     displayCtx.save();
     displayCtx.globalAlpha = alpha;
-    displayCtx.fillStyle = stops[i % stops.length];
-    displayCtx.fillText(sparkChars[i % sparkChars.length], sx, sy);
+    displayCtx.fillStyle = starAccent;
+    displayCtx.fillText(sparkGlyphs[i % sparkGlyphs.length], sx, sy);
     displayCtx.restore();
   }
 
   if (panoramicFade) {
-    const fade = displayCtx.createLinearGradient(0, 0, displayW * 0.62, 0);
+    const fade = displayCtx.createLinearGradient(0, 0, displayW * 0.52, 0);
     if (isLight) {
-      fade.addColorStop(0, 'rgba(245, 245, 245, 0.99)');
-      fade.addColorStop(0.56, 'rgba(245, 245, 245, 0.88)');
-      fade.addColorStop(1, 'rgba(245, 245, 245, 0)');
+      fade.addColorStop(0, 'rgba(247, 247, 245, 0.99)');
+      fade.addColorStop(0.72, 'rgba(247, 247, 245, 0.92)');
+      fade.addColorStop(1, 'rgba(247, 247, 245, 0)');
     } else {
-      fade.addColorStop(0, 'rgba(7, 7, 7, 0.99)');
-      fade.addColorStop(0.56, 'rgba(7, 7, 7, 0.88)');
-      fade.addColorStop(1, 'rgba(7, 7, 7, 0)');
+      fade.addColorStop(0, 'rgba(6, 6, 7, 0.99)');
+      fade.addColorStop(0.72, 'rgba(6, 6, 7, 0.92)');
+      fade.addColorStop(1, 'rgba(6, 6, 7, 0)');
     }
     displayCtx.fillStyle = fade;
-    displayCtx.fillRect(0, 0, displayW * 0.64, displayH);
+    displayCtx.fillRect(0, 0, displayW * 0.54, displayH);
   }
 }
 
@@ -508,29 +636,54 @@ export function exportAnimeSceneAsText(
   scene: AnimeSceneId,
   style: AsciiShaderStyle,
   customImage: HTMLImageElement | null,
-  cols = 68,
-  rows = 24
+  cols = 72,
+  rows = 28
 ): string {
   const off = document.createElement('canvas');
-  const srcW = cols * 2;
-  const srcH = rows * 4;
+  const subX = style === 'braille' ? 2 : 1;
+  const subY = style === 'braille' ? 4 : style === 'halftone' ? 2 : 1;
+  const srcW = cols * subX;
+  const srcH = rows * subY;
+  const pixelAspect = style === 'braille' ? 0.84 : style === 'halftone' ? 0.85 : 1.65;
   off.width = srcW;
   off.height = srcH;
   const ctx = off.getContext('2d', { willReadFrequently: true });
   if (!ctx) return '';
 
-  drawAnimeSceneToOffscreen(ctx, srcW, srcH, scene, 1.2, 0, 0, customImage);
+  drawPortraitToOffscreen(ctx, srcW, srcH, pixelAspect, scene, 1.0, 0, 0, customImage, false);
   const imgData = ctx.getImageData(0, 0, srcW, srcH).data;
-  const rawLuma = new Uint8Array(srcW * srcH);
-  for (let i = 0, p = 0; i < imgData.length; i += 4, p++) {
-    rawLuma[p] = Math.round(imgData[i] * 0.299 + imgData[i + 1] * 0.587 + imgData[i + 2] * 0.114);
+  const { luma, edgeMag, edgeAngle } = analyzeAnimeField(imgData, srcW, srcH);
+
+  if (style === 'braille') {
+    return luminanceToBrailleLines(luma, srcW, srcH, cols, rows, true).join('\n');
   }
-  const { luma } = enhanceAnimeLuminance(rawLuma, srcW, srcH);
 
-  const lines =
-    style === 'ascii'
-      ? luminanceToAsciiLines(luma, srcW, srcH, cols, rows)
-      : luminanceToBrailleLines(luma, srcW, srcH, cols, rows, true);
-
+  const lines: string[] = [];
+  for (let r = 0; r < rows; r++) {
+    let line = '';
+    for (let c = 0; c < cols; c++) {
+      if (style === 'halftone') {
+        const topL = luma[r * 2 * srcW + c];
+        const botL = luma[Math.min(srcH - 1, r * 2 + 1) * srcW + c];
+        if (topL < 14 && botL < 14) line += ' ';
+        else if (topL >= 88 && botL >= 88) line += '█';
+        else if (topL >= 88) line += '▀';
+        else if (botL >= 88) line += '▄';
+        else line += '░';
+      } else {
+        const idx = r * srcW + c;
+        const lv = luma[idx];
+        if (lv < 14 && edgeMag[idx] < 36) {
+          line += ' ';
+        } else if (edgeMag[idx] > 125 && lv > 28) {
+          line += angleToEdgeGlyph(edgeAngle[idx]);
+        } else {
+          const ci = Math.min(ASCII_RAMP.length - 1, Math.max(1, Math.floor((lv / 255) * ASCII_RAMP.length)));
+          line += ASCII_RAMP[ci];
+        }
+      }
+    }
+    lines.push(line);
+  }
   return lines.join('\n');
 }

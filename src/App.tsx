@@ -41,7 +41,6 @@ import {
   VaultFileSummary,
   VaultTaskItem,
 } from './types';
-import { renderAsciiBar } from './utils/asciiArt';
 import { EncryptedVaultBlob } from './utils/cryptoVault';
 import { buildLast7DaysFocusSeries, toLocalIsoDate } from './utils/dateMetrics';
 import { isCardDue } from './utils/fsrs';
@@ -773,7 +772,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const pomoMin = String(Math.floor(pomoLeft / 60)).padStart(2, '0');
   const pomoSec = String(pomoLeft % 60).padStart(2, '0');
   const pomoRatio = 1 - pomoLeft / Math.max(1, pomoDuration);
-  const pomoAsciiBar = renderAsciiBar(pomoRatio, 16, 'block');
+  const pomoPct = Math.max(0, Math.min(100, Math.round(pomoRatio * 100)));
 
   return (
     <LazyMotion features={domAnimation}>
@@ -855,7 +854,9 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                     onChange={(e) => setPomoLabel(e.target.value)}
                     placeholder="专注主题..."
                   />
-                  <div className="mo-pomo-ascii-bar">[{pomoAsciiBar}]</div>
+                  <div className="mo-pomo-track">
+                    <div className="mo-pomo-fill" style={{ width: `${pomoPct}%` }} />
+                  </div>
                   <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
                     {POMODORO_PRESETS.map((mins) => (
                       <button
@@ -897,7 +898,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
                 <div className="mo-sidebar-meta">
                   <span>{vaultTotalNotes !== null ? `库 ${vaultTotalNotes} 篇` : `${memos.length + shelf.length + clips.length} 归档`}</span>
-                  <span>v3.0</span>
+                  <span>v3.1</span>
                 </div>
               </div>
             </aside>

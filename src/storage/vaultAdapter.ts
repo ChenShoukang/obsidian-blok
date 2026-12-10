@@ -89,14 +89,14 @@ export interface PersistedState {
 }
 
 export const DEFAULT_PERSISTED_STATE: PersistedState = {
-  layoutVersion: 3,
+  layoutVersion: 5,
   theme: 'void',
   crt: false,
   screentone: true,
   pinOracleToHome: true,
   homeBlocks: DEFAULT_HOME_BLOCKS,
   companionMode: 'anime',
-  animeScene: 'shrine',
+  animeScene: 'girl',
   asciiShader: 'braille',
   animeTone: 'prism',
   customAnimeArt: '',
@@ -308,8 +308,9 @@ export function buildReviewCardsMarkdown(cards: ReviewCard[]): string {
 export function mergeWithDefaults(parsed: Partial<PersistedState> | null): PersistedState {
   if (!parsed) return { ...DEFAULT_PERSISTED_STATE };
 
-  // Reconcile homeBlocks; auto-upgrade pre-v3 split clock+companion into unified v3 Panoramic Masthead
+  // Reconcile homeBlocks; auto-upgrade pre-v3 split clock+companion into unified Panoramic Masthead
   const isLegacyLayout = !parsed.layoutVersion || parsed.layoutVersion < 3;
+  const isPreV5 = !parsed.layoutVersion || parsed.layoutVersion < 5;
   const savedBlocks =
     !isLegacyLayout && Array.isArray(parsed.homeBlocks)
       ? parsed.homeBlocks
@@ -323,16 +324,16 @@ export function mergeWithDefaults(parsed: Partial<PersistedState> | null): Persi
   return {
     ...DEFAULT_PERSISTED_STATE,
     ...parsed,
-    layoutVersion: 3,
+    layoutVersion: 5,
     theme: parsed.theme === 'paper' ? 'paper' : 'void',
     companionMode: isLegacyLayout ? 'anime' : parsed.companionMode || 'anime',
-    animeScene: isLegacyLayout ? 'shrine' : parsed.animeScene || 'shrine',
+    animeScene: isPreV5 ? 'girl' : parsed.animeScene || 'girl',
     asciiShader:
-      !parsed.asciiShader || (parsed.asciiShader as string) === 'ink'
+      isPreV5 || !parsed.asciiShader || (parsed.asciiShader as string) === 'ink'
         ? 'braille'
         : parsed.asciiShader,
     animeTone:
-      !parsed.animeTone || (parsed.animeTone as string) === 'violet'
+      isPreV5 || !parsed.animeTone || (parsed.animeTone as string) === 'violet'
         ? 'prism'
         : parsed.animeTone,
     homeBlocks: reconciledBlocks,

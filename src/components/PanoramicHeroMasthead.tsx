@@ -46,9 +46,9 @@ interface PanoramicHeroMastheadProps {
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 /**
- * Unified Full-Width Panoramic Monochrome Anime Editorial × Living ASCII Masthead.
- * Fuses display serif typography, vertical Japanese chapter spine, quick capture,
- * and full-bleed real-time Braille/ASCII/Screentone artwork into ONE seamless composition.
+ * Unified Full-Width Editorial × Living True-Color Anime ASCII Masthead.
+ * Left negative space carries crisp serif typography, quick-capture, and subtle art controls;
+ * Right stage showcases unobstructed Acerola directional ASCII / Atkinson Braille / Chafa blocks.
  */
 export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
   theme,
@@ -101,11 +101,11 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
     let raf = 0;
     let last = 0;
     const loop = (ts: number) => {
-      if (ts - last >= 34) {
+      if (ts - last >= 36) {
         last = ts;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = canvas.clientWidth || 960;
-        const h = canvas.clientHeight || 290;
+        const h = canvas.clientHeight || 320;
         if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
           canvas.width = Math.round(w * dpr);
           canvas.height = Math.round(h * dpr);
@@ -138,7 +138,7 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
   const hh = String(now.getHours()).padStart(2, '0');
   const mm = String(now.getMinutes()).padStart(2, '0');
   const ss = String(now.getSeconds()).padStart(2, '0');
-  const yearBar = renderAsciiBar(yearPct / 100, 16, 'thin');
+  const yearBar = renderAsciiBar(yearPct / 100, 18, 'thin');
 
   const activeSceneMeta = ANIME_SCENE_LIST.find((s) => s.id === animeScene);
 
@@ -150,11 +150,6 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
     const idx = ids.indexOf(animeScene);
     setAnimeScene(ids[(idx + 1) % ids.length]);
     setCompanionMode('anime');
-  };
-
-  const cycleShader = () => {
-    const idx = SHADER_STYLE_LIST.findIndex((s) => s.id === asciiShader);
-    setAsciiShader(SHADER_STYLE_LIST[(idx + 1) % SHADER_STYLE_LIST.length].id);
   };
 
   const cycleTone = () => {
@@ -188,17 +183,53 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
       <span className="mo-corner mo-corner-bl" aria-hidden="true">└</span>
       <span className="mo-corner mo-corner-br" aria-hidden="true">┘</span>
 
+      {/* Top-right whisper-quiet mode strip (never obscures the anime portrait) */}
+      <div className="mo-masthead-top-rail mo-mono">
+        <button
+          type="button"
+          className={`mo-rail-btn ${companionMode === 'anime' ? 'active' : ''}`}
+          onClick={() => setCompanionMode('anime')}
+        >
+          画面
+        </button>
+        <button
+          type="button"
+          className={`mo-rail-btn ${companionMode === 'bonsai' ? 'active' : ''}`}
+          onClick={() => setCompanionMode('bonsai')}
+        >
+          盆景
+        </button>
+        <button
+          type="button"
+          className={`mo-rail-btn ${companionMode === 'cat' ? 'active' : ''}`}
+          onClick={() => setCompanionMode('cat')}
+        >
+          宠物
+        </button>
+        <button
+          type="button"
+          className={`mo-rail-btn ${companionMode === 'waves' ? 'active' : ''}`}
+          onClick={() => setCompanionMode('waves')}
+        >
+          光环
+        </button>
+        <span className="mo-rail-sep">│</span>
+        <button type="button" className="mo-rail-btn" onClick={onOpenGallery} title="打开艺廊与图片转字符">
+          艺廊 ↗
+        </button>
+      </div>
+
       {companionMode === 'anime' ? (
         <>
           <canvas ref={canvasRef} className="mo-masthead-canvas" aria-hidden="true" />
 
           <div className="mo-masthead-grid">
-            {/* Left editorial clock & inline capture fused into panoramic negative space */}
+            {/* Left editorial column: clock, quick capture, and clean inline ASCII controls */}
             <div className="mo-masthead-content">
               <div className="mo-masthead-eyebrow mo-mono">
                 <span className="mo-live-dot" />
                 <span>
-                  {todayIso.replace(/-/g, '.')} {WEEKDAYS[now.getDay()]} · 第 {String(isoWeek).padStart(2, '0')} 周
+                  {todayIso.replace(/-/g, '.')} {WEEKDAYS[now.getDay()]} · W{String(isoWeek).padStart(2, '0')}
                 </span>
               </div>
 
@@ -231,6 +262,36 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
                   归档 ↵
                 </button>
               </form>
+
+              {/* Clean inline ASCII art switcher tucked in left negative space */}
+              <div className="mo-masthead-controls mo-mono">
+                <button type="button" className="mo-art-pill" onClick={cycleScene} title="切换二次元字符画">
+                  <span className="mo-muted">{activeSceneMeta ? activeSceneMeta.code : '00'}</span>
+                  <span>{activeSceneMeta ? activeSceneMeta.label : '自定画幅'}</span>
+                  <span className="mo-muted">↻</span>
+                </button>
+
+                <span className="mo-art-divider" aria-hidden="true" />
+
+                <div className="mo-art-group" role="group" aria-label="字符渲染模式">
+                  {SHADER_STYLE_LIST.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`mo-art-tab ${asciiShader === st.id ? 'active' : ''}`}
+                      onClick={() => setAsciiShader(st.id)}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+
+                <span className="mo-art-divider" aria-hidden="true" />
+
+                <button type="button" className="mo-art-pill" onClick={cycleTone} title="切换字色：原彩 / 月蓝 / 樱粉 / 黑白">
+                  <span>{ANIME_TONE_LIST.find((t) => t.id === animeTone)?.label || '原彩'}</span>
+                </button>
+              </div>
             </div>
           </div>
         </>
@@ -258,58 +319,6 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
           />
         </div>
       )}
-
-      {/* Quiet, ultra-restrained bottom-right editorial control rail */}
-      <div className="mo-masthead-rail mo-mono">
-        {companionMode === 'anime' && (
-          <>
-            <button type="button" className="mo-rail-btn" onClick={cycleScene} title="切换全景二次元画面">
-              {activeSceneMeta ? activeSceneMeta.label : '自定画幅'} ↻
-            </button>
-            <span className="mo-rail-sep">/</span>
-            <button type="button" className="mo-rail-btn" onClick={cycleShader} title="切换盲文 / 字符 / 网点">
-              {SHADER_STYLE_LIST.find((s) => s.id === asciiShader)?.label || '盲文'}
-            </button>
-            <span className="mo-rail-sep">/</span>
-            <button type="button" className="mo-rail-btn" onClick={cycleTone} title="切换字符色调：星彩 / 月蓝 / 樱粉 / 黑白">
-              {ANIME_TONE_LIST.find((t) => t.id === animeTone)?.label || '星彩'}
-            </button>
-            <span className="mo-rail-sep">/</span>
-          </>
-        )}
-        <button
-          type="button"
-          className={`mo-rail-btn ${companionMode === 'anime' ? 'active' : ''}`}
-          onClick={() => setCompanionMode('anime')}
-        >
-          画面
-        </button>
-        <button
-          type="button"
-          className={`mo-rail-btn ${companionMode === 'bonsai' ? 'active' : ''}`}
-          onClick={() => setCompanionMode('bonsai')}
-        >
-          盆景
-        </button>
-        <button
-          type="button"
-          className={`mo-rail-btn ${companionMode === 'cat' ? 'active' : ''}`}
-          onClick={() => setCompanionMode('cat')}
-        >
-          宠物
-        </button>
-        <button
-          type="button"
-          className={`mo-rail-btn ${companionMode === 'waves' ? 'active' : ''}`}
-          onClick={() => setCompanionMode('waves')}
-        >
-          光环
-        </button>
-        <span className="mo-rail-sep">/</span>
-        <button type="button" className="mo-rail-btn" onClick={onOpenGallery} title="打开全屏艺廊与导出">
-          艺廊 ↗
-        </button>
-      </div>
     </section>
   );
 };

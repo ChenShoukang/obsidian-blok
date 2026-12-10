@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const SCRAMBLE_GLYPHS = '░▒▓█─│┌┐└┘◈◇·';
 
@@ -9,12 +9,18 @@ interface AsciiScrambleTextProps {
 
 /**
  * Brief monochrome ASCII glyph decode animation on text changes (140ms).
- * Automatically bypassed when prefers-reduced-motion is enabled.
+ * Skips initial mount so the page title renders crisply on first paint.
  */
 export const AsciiScrambleText: React.FC<AsciiScrambleTextProps> = ({ text, className = '' }) => {
   const [display, setDisplay] = useState(text);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      setDisplay(text);
+      return;
+    }
     if (
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches

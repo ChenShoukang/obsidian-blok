@@ -23,31 +23,31 @@
 }
 
 .mono-os-root {
-  /* Theme 1: 黑 (Pure Noir Monochrome) */
-  --mo-bg: #070707;
-  --mo-sidebar-bg: rgba(10, 10, 10, 0.94);
-  --mo-surface: rgba(15, 15, 15, 0.88);
-  --mo-surface-hover: rgba(24, 24, 24, 0.94);
-  --mo-surface-elevated: rgba(20, 20, 20, 0.95);
-  --mo-border: rgba(255, 255, 255, 0.09);
-  --mo-border-strong: rgba(255, 255, 255, 0.22);
-  --mo-fg: #f5f5f5;
-  --mo-fg-soft: #b2b2b2;
-  --mo-muted: #7c7c7c;
+  /* Theme 1: 黑 (Deep Obsidian Editorial × Terminal) */
+  --mo-bg: #060607;
+  --mo-sidebar-bg: #09090b;
+  --mo-surface: #0c0c0e;
+  --mo-surface-hover: #131316;
+  --mo-surface-elevated: #111114;
+  --mo-border: rgba(255, 255, 255, 0.08);
+  --mo-border-strong: rgba(255, 255, 255, 0.18);
+  --mo-fg: #f4f4f5;
+  --mo-fg-soft: #a1a1aa;
+  --mo-muted: #71717a;
   --mo-accent: #ffffff;
-  --mo-accent-fg: #070707;
-  --mo-accent-soft: rgba(255, 255, 255, 0.1);
-  --mo-accent-glow: rgba(255, 255, 255, 0.18);
-  --mo-primary-bg: #ffffff;
-  --mo-primary-fg: #070707;
-  --mo-success: #e5e5e5;
-  --mo-danger: #d4d4d4;
+  --mo-accent-fg: #060607;
+  --mo-accent-soft: rgba(255, 255, 255, 0.08);
+  --mo-accent-glow: rgba(255, 255, 255, 0.16);
+  --mo-primary-bg: #f4f4f5;
+  --mo-primary-fg: #060607;
+  --mo-success: #e4e4e7;
+  --mo-danger: #d4d4d8;
   --mo-heat-0: rgba(255, 255, 255, 0.045);
   --mo-heat-1: rgba(255, 255, 255, 0.22);
   --mo-heat-2: rgba(255, 255, 255, 0.44);
   --mo-heat-3: rgba(255, 255, 255, 0.72);
   --mo-heat-4: #ffffff;
-  --mo-radius: 2px;
+  --mo-radius: 3px;
   --mo-radius-sm: 2px;
   --mo-shadow: none;
   --mo-font-sans: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
@@ -70,44 +70,35 @@
   user-select: none;
 }
 
-/* Theme 2: 白 (Pure Chalk / Japanese Archival Manga Paper) */
+/* Theme 2: 白 (Warm Archival Editorial Paper) */
 .mono-os-root[data-theme='paper'] {
-  --mo-bg: #f5f5f5;
-  --mo-sidebar-bg: rgba(238, 238, 238, 0.94);
-  --mo-surface: rgba(255, 255, 255, 0.88);
-  --mo-surface-hover: rgba(248, 248, 248, 0.96);
-  --mo-surface-elevated: rgba(255, 255, 255, 0.96);
-  --mo-border: rgba(0, 0, 0, 0.08);
-  --mo-border-strong: rgba(0, 0, 0, 0.19);
-  --mo-fg: #0a0a0a;
-  --mo-fg-soft: #484848;
-  --mo-muted: #6e6e6e;
-  --mo-accent: #0a0a0a;
+  --mo-bg: #f7f7f5;
+  --mo-sidebar-bg: #f0f0ed;
+  --mo-surface: #ffffff;
+  --mo-surface-hover: #f4f4f1;
+  --mo-surface-elevated: #ffffff;
+  --mo-border: rgba(15, 15, 18, 0.085);
+  --mo-border-strong: rgba(15, 15, 18, 0.18);
+  --mo-fg: #111113;
+  --mo-fg-soft: #4e4e56;
+  --mo-muted: #767680;
+  --mo-accent: #111113;
   --mo-accent-fg: #ffffff;
-  --mo-accent-soft: rgba(0, 0, 0, 0.075);
-  --mo-accent-glow: rgba(0, 0, 0, 0.12);
-  --mo-primary-bg: #0a0a0a;
+  --mo-accent-soft: rgba(15, 15, 18, 0.065);
+  --mo-accent-glow: rgba(15, 15, 18, 0.1);
+  --mo-primary-bg: #111113;
   --mo-primary-fg: #ffffff;
-  --mo-success: #262626;
-  --mo-danger: #404040;
+  --mo-success: #27272a;
+  --mo-danger: #3f3f46;
   --mo-heat-0: rgba(0, 0, 0, 0.045);
   --mo-heat-1: rgba(0, 0, 0, 0.17);
   --mo-heat-2: rgba(0, 0, 0, 0.38);
   --mo-heat-3: rgba(0, 0, 0, 0.66);
-  --mo-heat-4: #0a0a0a;
+  --mo-heat-4: #111113;
   --mo-shadow: none;
 }
 
-/* Subtle Monochrome Manga Screentone Dot-Grid Texture (網点) */
-.mono-os-root[data-tone='true'] .mo-main {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 0);
-  background-size: 14px 14px;
-}
-
-.mono-os-root[data-theme='paper'][data-tone='true'] .mo-main {
-  background-image: radial-gradient(rgba(0, 0, 0, 0.055) 1px, transparent 0);
-  background-size: 14px 14px;
-}
+/* Clean calm canvas — interactive AsciiAmbientBackdrop provides atmospheric ASCII field when enabled */
 
 /* Optional subtle CRT optical scanline */
 .mono-os-root[data-crt='true']::after {
@@ -260,9 +251,9 @@
   color: var(--mo-fg);
 }
 
-/* YoRHa-Inspired Inverted Monochrome Active Navigation */
+/* Linear / Ghostty-Inspired Architectural Hairline Active Navigation */
 .mo-nav-item.active {
-  color: var(--mo-primary-fg);
+  color: var(--mo-fg);
   font-weight: 600;
 }
 
@@ -270,8 +261,9 @@
   position: absolute;
   inset: 0;
   border-radius: var(--mo-radius-sm);
-  background: var(--mo-primary-bg);
-  border: 1px solid var(--mo-primary-bg);
+  background: var(--mo-accent-soft);
+  border: 1px solid var(--mo-border-strong);
+  border-left: 2px solid var(--mo-fg);
   z-index: 0;
 }
 
@@ -296,19 +288,19 @@
 }
 
 .mo-nav-item.active .mo-nav-idx {
-  color: var(--mo-primary-fg);
+  color: var(--mo-fg);
 }
 
 .mo-nav-jp {
   font-size: 9.5px;
   letter-spacing: 0.08em;
   color: var(--mo-muted);
-  opacity: 0.72;
+  opacity: 0.68;
 }
 
 .mo-nav-item.active .mo-nav-jp {
-  color: var(--mo-primary-fg);
-  opacity: 0.78;
+  color: var(--mo-fg-soft);
+  opacity: 0.9;
 }
 
 .mo-nav-badge {
@@ -322,8 +314,8 @@
 }
 
 .mo-nav-item.active .mo-nav-badge {
-  background: var(--mo-primary-fg);
-  color: var(--mo-primary-bg);
+  background: var(--mo-primary-bg);
+  color: var(--mo-primary-fg);
 }
 
 /* Reactive ACG Kaomoji Mood Strip in Sidebar */
@@ -399,8 +391,8 @@
 
 .mo-pomo-track {
   width: 100%;
-  height: 4px;
-  border-radius: 99px;
+  height: 2px;
+  border-radius: 1px;
   background: var(--mo-border-strong);
   overflow: hidden;
   margin-bottom: 10px;
@@ -408,8 +400,8 @@
 
 .mo-pomo-fill {
   height: 100%;
-  border-radius: 99px;
-  background: var(--mo-accent);
+  border-radius: 1px;
+  background: var(--mo-fg);
   transition: width 300ms ease;
 }
 
@@ -856,18 +848,27 @@
   border-color: var(--mo-border-strong);
 }
 
+/* Unified Architectural Hairline Telemetry Strip (btop / Vercel / Linear aesthetic) */
 .mo-stats-grid-4 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  gap: 0;
   height: 100%;
+  border: 1px solid var(--mo-border);
+  border-radius: var(--mo-radius);
+  background: var(--mo-surface);
+  overflow: hidden;
 }
 
 .mo-stats-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
+  gap: 0;
   height: 100%;
+  border: 1px solid var(--mo-border);
+  border-radius: var(--mo-radius);
+  background: var(--mo-surface);
+  overflow: hidden;
 }
 
 /* ============================================================================
@@ -1131,31 +1132,33 @@
 }
 
 .mo-stat-card {
-  border-radius: var(--mo-radius);
-  border: 1px solid var(--mo-border);
-  border-left: 2px solid var(--mo-border-strong);
-  background: var(--mo-surface);
-  padding: 16px 18px;
-  transition: border-color 120ms ease, transform 120ms ease;
+  border: none;
+  border-right: 1px solid var(--mo-border);
+  background: transparent;
+  padding: 14px 18px;
+  transition: none;
+}
+
+.mo-stat-card:last-child {
+  border-right: none;
 }
 
 .mo-stat-card:hover {
-  border-color: var(--mo-border-strong);
   background: var(--mo-surface-hover);
-  transform: translateY(-1px);
 }
 
 .mo-stat-label {
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
   color: var(--mo-muted);
   font-weight: 500;
 }
 
 .mo-stat-val {
   font-family: var(--mo-font-mono);
-  font-size: 26px;
+  font-size: 23px;
   font-weight: 600;
-  margin-top: 6px;
+  margin-top: 4px;
   color: var(--mo-fg);
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -1634,24 +1637,25 @@
 .mo-heat-ascii-cell[data-level='3'] { color: var(--mo-fg); opacity: 0.88; }
 .mo-heat-ascii-cell[data-level='4'] { color: var(--mo-fg); font-weight: 700; }
 
-/* Architectural ASCII Empty State */
+/* Architectural ASCII Empty State (Compact & Intentional) */
 .mo-ascii-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 28px 16px;
-  gap: 8px;
+  padding: 18px 14px;
+  gap: 6px;
 }
 
 .mo-ascii-empty-art {
-  margin: 0 0 4px;
-  font-size: 11px;
-  line-height: 1.25;
+  margin: 0 0 2px;
+  font-size: 10.5px;
+  line-height: 1.22;
   color: var(--mo-muted);
   white-space: pre;
   text-align: left;
+  opacity: 0.85;
 }
 
 .mo-ascii-empty-title {
@@ -2057,13 +2061,12 @@
   opacity: 0.6;
 }
 
-/* Unified Full-Width Panoramic Cinema Hero Masthead */
+/* Unified Full-Width Panoramic Editorial × True-Color Anime ASCII Masthead */
 .mo-masthead {
   position: relative;
   width: 100%;
-  min-height: 286px;
+  min-height: 320px;
   border: 1px solid var(--mo-border-strong);
-  border-left: 2px solid var(--mo-fg);
   border-radius: var(--mo-radius);
   background: var(--mo-bg);
   overflow: visible;
@@ -2077,6 +2080,23 @@
   display: block;
   pointer-events: none;
   z-index: 0;
+  border-radius: var(--mo-radius);
+}
+
+.mo-masthead-top-rail {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  background: var(--mo-bg);
+  border: 1px solid var(--mo-border);
+  border-radius: 2px;
+  font-size: 10.5px;
+  color: var(--mo-muted);
 }
 
 .mo-masthead-grid {
@@ -2084,31 +2104,15 @@
   z-index: 2;
   display: flex;
   align-items: stretch;
-  min-height: 286px;
-  padding: 24px 28px 44px 18px;
-  gap: 20px;
-}
-
-.mo-masthead-spine {
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  font-family: var(--mo-font-serif);
-  font-size: 11.5px;
-  letter-spacing: 0.28em;
-  color: var(--mo-muted);
-  padding-right: 14px;
-  border-right: 1px dashed var(--mo-border-strong);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  user-select: none;
+  min-height: 320px;
+  padding: 26px 28px 22px 28px;
 }
 
 .mo-masthead-content {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  max-width: 470px;
+  max-width: 472px;
   width: 100%;
   gap: 10px;
 }
@@ -2122,34 +2126,30 @@
   color: var(--mo-fg-soft);
 }
 
-.mo-masthead-divider {
-  color: var(--mo-muted);
-}
-
 .mo-masthead-time-row {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  margin: 2px 0;
+  margin: 4px 0 2px;
 }
 
 .mo-masthead-time {
   font-family: var(--mo-font-serif);
-  font-size: 62px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: -0.02em;
+  font-size: 68px;
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
   color: var(--mo-fg);
   font-variant-numeric: tabular-nums;
 }
 
 .mo-masthead-colon {
-  opacity: 0.5;
+  opacity: 0.38;
   margin: 0 2px;
 }
 
 .mo-masthead-sec {
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--mo-muted);
   letter-spacing: 0.08em;
 }
@@ -2172,9 +2172,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 6px;
+  padding-bottom: 7px;
   border-bottom: 1px solid var(--mo-border-strong);
-  margin-top: 8px;
+  margin-top: 10px;
   transition: border-color 120ms ease;
 }
 
@@ -2216,33 +2216,85 @@
   opacity: 0.88;
 }
 
+/* Clean inline ASCII art control strip tucked in bottom-left negative space */
+.mo-masthead-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 10.5px;
+}
+
+.mo-art-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--mo-border);
+  background: var(--mo-surface);
+  color: var(--mo-fg-soft);
+  font-family: var(--mo-font-mono);
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.mo-art-pill:hover {
+  border-color: var(--mo-border-strong);
+  color: var(--mo-fg);
+}
+
+.mo-art-divider {
+  width: 1px;
+  height: 12px;
+  background: var(--mo-border-strong);
+}
+
+.mo-art-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--mo-border);
+  border-radius: 2px;
+  background: var(--mo-surface);
+  padding: 1px;
+}
+
+.mo-art-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--mo-muted);
+  font-family: var(--mo-font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 1px;
+  cursor: pointer;
+}
+
+.mo-art-tab:hover {
+  color: var(--mo-fg);
+}
+
+.mo-art-tab.active {
+  background: var(--mo-primary-bg);
+  color: var(--mo-primary-fg);
+  font-weight: 600;
+}
+
 .mo-masthead-interactive {
   position: relative;
   z-index: 2;
-  height: 286px;
+  height: 320px;
   overflow: hidden;
-}
-
-.mo-masthead-rail {
-  position: absolute;
-  right: 16px;
-  bottom: 10px;
-  z-index: 5;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 11px;
-  background: var(--mo-bg);
-  border: 1px solid var(--mo-border-strong);
-  font-size: 10.5px;
-  color: var(--mo-muted);
 }
 
 .mo-rail-btn {
   appearance: none;
   border: none;
   background: transparent;
-  color: var(--mo-fg-soft);
+  color: var(--mo-muted);
   font-family: var(--mo-font-mono);
   font-size: 10.5px;
   cursor: pointer;
@@ -2252,28 +2304,26 @@
 .mo-rail-btn:hover,
 .mo-rail-btn.active {
   color: var(--mo-fg);
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 600;
 }
 
 .mo-rail-sep {
-  opacity: 0.4;
+  opacity: 0.35;
 }
 
 @media (max-width: 920px) {
-  .mo-masthead-spine {
-    display: none;
-  }
-
   .mo-masthead-time {
     font-size: 46px;
   }
 
-  .mo-masthead-rail {
+  .mo-masthead-top-rail {
     position: static;
-    margin: 0 14px 12px;
+    margin: 10px 14px 0;
     flex-wrap: wrap;
+  }
+
+  .mo-stats-grid-4 {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
