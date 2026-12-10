@@ -8,6 +8,7 @@ import {
   ReviewCard,
   ShelfItem,
   TodoItem,
+  VaultSearchHit,
 } from '../types';
 import { getIsoWeekAndYearProgress } from '../utils/dateMetrics';
 import { isCardDue } from '../utils/fsrs';
@@ -23,6 +24,9 @@ interface OracleModuleProps {
   messages: OracleMessage[];
   setMessages: (updater: OracleMessage[] | ((prev: OracleMessage[]) => OracleMessage[])) => void;
   onClearMessages: () => void;
+  onSearchVaultNotes?: (query: string) => Promise<VaultSearchHit[]>;
+  onOpenVaultFile?: (path: string) => Promise<void>;
+  onSaveReplyToNote?: (content: string) => Promise<void>;
   compact?: boolean;
   pinnedOnHome?: boolean;
   onTogglePinHome?: () => void;
@@ -40,6 +44,9 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
   messages,
   setMessages,
   onClearMessages,
+  onSearchVaultNotes,
+  onOpenVaultFile,
+  onSaveReplyToNote,
   compact = false,
   pinnedOnHome = true,
   onTogglePinHome,
@@ -49,7 +56,14 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
 
-  const synthesizeLocalReply = (prompt: string): { text: string; citations: string[] } => {
+  const synthesizeLocalReply = (
+    prompt: string,
+    vaultHits: VaultSearchHit[]
+  ): { text: string; citations: string[]; citationPaths: Record<string, string> } => {
+    const citationPaths: Record<string, string> = {};
+    vaultHits.forEach((h) => {
+      citationPaths[`[[${h.basename}]]`] = h.path;
+    });
     const { isoWeek } = getIsoWeekAndYearProgress();
     const topTags = Array.from(new Set(memos.flatMap((m) => m.tags))).slice(0, 5);
     const totalHours = shelf.reduce((acc, s) => acc + (s.hoursPlayed || 0), 0);
@@ -62,9 +76,9 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
     if (prompt.includes('周报') || prompt.includes('复盘')) {
       return {
         text: [
-          '╭──────────────────────────────────────────────╮',
+          '┌──────────────────────────────────────────────┐',
           `│  个人周报 · ${new Date().getFullYear()} 年第 ${String(isoWeek).padStart(2, '0')} 周                  │`,
-          '╰──────────────────────────────────────────────╯',
+          '└──────────────────────────────────────────────┘',
           '',
           '一、记录与主题',
           `    累计记录 ${memos.length} 条笔记，高频标签：${topTags.map((t) => `#${t}`).join(' ') || '暂无'}。`,
@@ -77,9 +91,10 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
           '三、待推进事项',
           ...(pendingTodos.length > 0
             ? pendingTodos.slice(0, 3).map((t) => `    [ ] ${t.text}`)
-            : ['    [✓] 今日待办已全部清空']),
+            : ['    [×] 今日待办已全部清空']),
         ].join('\n'),
-        citations: ['[[笔记]]', '[[待办]]', '[[影音]]'],
+        citations: ['[[笔记]]', '[[待办]]', '[[影音]]', ...vaultHits.slice(0, 2).map((h) => `[[${h.basename}]]`)],
+        citationPaths,
       };
     }
 
@@ -96,6 +111,23 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
           '  3. [读书] 《看不见的城市》',
         ].join('\n'),
         citations: shelf.slice(0, 3).map((s) => `[[${s.title}]]`),
+        citationPaths,
+      };
+    }
+
+    if (vaultHits.length > 0) {
+      return {
+        text: [
+          `◈ 库内检索 · 「${prompt}」（命中 ${vaultHits.length} 篇）`,
+          '',
+          ...vaultHits.flatMap((h, i) => [
+            `${i + 1}. [[${h.basename}]]（${h.path}）`,
+            `   > ${h.snippet}`,
+            '',
+          ]),
+        ].join('\n'),
+        citations: vaultHits.map((h) => `[[${h.basename}]]`),
+        citationPaths,
       };
     }
 
@@ -109,13 +141,21 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
         `当前还有 ${pendingTodos.length} 项未完成待办、${dueCards} 张到期复习卡与 ${unreadClips} 篇未读阅读。`,
       ].join('\n'),
       citations: ['[[笔记]]', '[[阅读]]', '[[复习]]'],
+      citationPaths,
     };
   };
 
-  const streamSimulatedReply = (fullText: string, citations: string[]) => {
+  const streamSimulatedReply = (
+    fullText: string,
+    citations: string[],
+    citationPaths?: Record<string, string>
+  ) => {
     const id = `a-${Date.now()}`;
     const timestamp = new Date().toTimeString().slice(0, 8);
-    setMessages((prev) => [...prev, { id, role: 'assistant', content: '', citations, timestamp }]);
+    setMessages((prev) => [
+      ...prev,
+      { id, role: 'assistant', content: '', citations, citationPaths, timestamp },
+    ]);
 
     let idx = 0;
     const timer = window.setInterval(() => {
@@ -145,12 +185,25 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
     if (!promptText) setInput('');
     setStreaming(true);
 
+    // Search actual Obsidian Vault notes for real grounded context
+    const vaultHits = onSearchVaultNotes ? await onSearchVaultNotes(q) : [];
+    const vaultCitationPaths: Record<string, string> = {};
+    vaultHits.forEach((h) => {
+      vaultCitationPaths[`[[${h.basename}]]`] = h.path;
+    });
+
     if (config.apiKey.trim()) {
       const assistantId = `a-${Date.now()}`;
       const timestamp = new Date().toTimeString().slice(0, 8);
 
       try {
         const contextSummary = [
+          ...(vaultHits.length > 0
+            ? [
+                '【Obsidian 库相关笔记】',
+                ...vaultHits.map((h) => `- [[${h.basename}]] (${h.path}): ${h.snippet}`),
+              ]
+            : []),
           '【近期笔记】',
           ...memos.slice(0, 8).map((m) => `- [${m.createdAt.slice(0, 10)}] ${m.content}`),
           '【今日待办】',
@@ -175,7 +228,7 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
               {
                 role: 'system',
                 content:
-                  '你是个人知识库助手，请用简洁、克制的中文纯文本风格回答，结合以下个人实时数据。\n\n' +
+                  '你是个人知识库助手，请用简洁、克制的中文纯文本风格回答，结合以下个人实时数据与库内笔记。\n\n' +
                   contextSummary,
               },
               { role: 'user', content: q },
@@ -186,9 +239,20 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
         const contentType = res.headers.get('content-type') || '';
+        const citations = [
+          `[[${config.model}]]`,
+          ...vaultHits.map((h) => `[[${h.basename}]]`),
+        ];
         setMessages((prev) => [
           ...prev,
-          { id: assistantId, role: 'assistant', content: '', citations: [`[[${config.model}]]`], timestamp },
+          {
+            id: assistantId,
+            role: 'assistant',
+            content: '',
+            citations,
+            citationPaths: vaultCitationPaths,
+            timestamp,
+          },
         ]);
 
         // True SSE streaming parser
@@ -244,13 +308,14 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
       }
     }
 
-    const { text, citations } = synthesizeLocalReply(q);
-    streamSimulatedReply(text, citations);
+    const { text, citations, citationPaths } = synthesizeLocalReply(q, vaultHits);
+    streamSimulatedReply(text, citations, citationPaths);
   };
 
   const card = (
     <AsciiBox
       title="AI 助手"
+      code="ORACLE"
       glyph="✦"
       rightSlot={
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -371,15 +436,37 @@ export const OracleModule: React.FC<OracleModuleProps> = ({
               <span>{m.timestamp}</span>
             </div>
             <div className="mo-msg-body">{m.content}</div>
-            {m.citations && m.citations.length > 0 && (
-              <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {m.citations.map((c) => (
-                  <span key={c} className="mo-pill">
-                    {c}
-                  </span>
-                ))}
+            <div style={{ marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {m.citations?.map((c) => {
+                  const targetPath = m.citationPaths?.[c];
+                  return targetPath && onOpenVaultFile ? (
+                    <button
+                      key={c}
+                      type="button"
+                      className="mo-task-source-btn"
+                      onClick={() => void onOpenVaultFile(targetPath)}
+                      title={`打开 ${targetPath}`}
+                    >
+                      {c} ↗
+                    </button>
+                  ) : (
+                    <span key={c} className="mo-pill">
+                      {c}
+                    </span>
+                  );
+                })}
               </div>
-            )}
+              {m.role === 'assistant' && m.content.trim() && onSaveReplyToNote && (
+                <button
+                  type="button"
+                  className="mo-btn mo-btn-sm mo-btn-ghost"
+                  onClick={() => void onSaveReplyToNote(m.content)}
+                >
+                  存为笔记 ↗
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>

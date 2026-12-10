@@ -1,8 +1,10 @@
 import { LayoutGroup, m } from 'motion/react';
 import React, { useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
+import { AsciiEmptyState } from '../components/AsciiEmptyState';
 import { AsciiPoster } from '../components/AsciiPoster';
 import { MediaCategory, MediaStatus, PosterRenderMode, ShelfItem, ThemeId } from '../types';
+import { ASCII_EMPTY_ART, renderAsciiBar } from '../utils/asciiArt';
 import { MediaSearchHit, searchOnlineMedia } from '../utils/mediaSearch';
 
 interface ShelfModuleProps {
@@ -14,6 +16,7 @@ interface ShelfModuleProps {
   onAddShelfItem: (item: ShelfItem) => void;
   onUpdateShelfItem: (item: ShelfItem) => void;
   onDeleteShelfItem: (id: string) => void;
+  onOpenShelfNote?: (item: ShelfItem) => Promise<void>;
 }
 
 const STATUS_CN: Record<MediaStatus, string> = {
@@ -49,6 +52,7 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
   onAddShelfItem,
   onUpdateShelfItem,
   onDeleteShelfItem,
+  onOpenShelfNote,
 }) => {
   const [catFilter, setCatFilter] = useState<'all' | MediaCategory>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | MediaStatus>('all');
@@ -515,14 +519,14 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
       </AsciiBox>
 
       {(catFilter === 'all' || catFilter === 'game') && games.length > 0 && (
-        <AsciiBox title="Steam 游戏时长排行" glyph="▮">
+        <AsciiBox title="Steam 游戏时长排行" code="HOURS" glyph="▮">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {games
               .slice()
               .sort((a, b) => (b.hoursPlayed || 0) - (a.hoursPlayed || 0))
               .map((g) => {
                 const hrs = g.hoursPlayed || 0;
-                const pct = Math.max(8, Math.round((hrs / maxHours) * 100));
+                const ratio = Math.max(0.06, hrs / maxHours);
                 return (
                   <div
                     key={g.id}
@@ -537,23 +541,9 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
                     <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {g.title}
                     </span>
-                    <div
-                      style={{
-                        height: 6,
-                        borderRadius: 99,
-                        background: 'var(--mo-border-strong)',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: `${pct}%`,
-                          height: '100%',
-                          borderRadius: 99,
-                          background: 'var(--mo-accent)',
-                        }}
-                      />
-                    </div>
+                    <span className="mo-mono" style={{ fontSize: 11.5, letterSpacing: '-0.02em', overflow: 'hidden' }}>
+                      [{renderAsciiBar(ratio, 24, 'block')}]
+                    </span>
                     <span className="mo-muted mo-mono" style={{ textAlign: 'right', fontSize: 11.5 }}>
                       {hrs.toFixed(1)} h
                     </span>
@@ -565,10 +555,14 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
       )}
 
       {filtered.length === 0 ? (
-        <AsciiBox title="书影音游" glyph="∅">
-          <div className="mo-muted" style={{ textAlign: 'center', padding: '28px 0' }}>
-            暂无记录，点击右上角「+ 新增 / 检索」添加
-          </div>
+        <AsciiBox title="书影音游" code="SHELF" glyph="∅">
+          <AsciiEmptyState
+            art={ASCII_EMPTY_ART.shelf}
+            title="书影音游架为空"
+            subtitle="支持 Open Library 与 iTunes 零密钥检索封面，并实时渲染为字符画 / 点阵海报"
+            actionLabel="+ 新增 / 在线检索"
+            onAction={() => setShowAdd(true)}
+          />
         </AsciiBox>
       ) : (
         <div className="mo-shelf-grid">
@@ -608,6 +602,16 @@ export const ShelfModule: React.FC<ShelfModuleProps> = ({
                     {STATUS_CN[item.status]}
                   </button>
                   <div style={{ display: 'flex', gap: 2 }}>
+                    {onOpenShelfNote && (
+                      <button
+                        type="button"
+                        className="mo-btn mo-btn-sm mo-btn-ghost"
+                        onClick={() => void onOpenShelfNote(item)}
+                        title="在 Obsidian 创建/打开专属读书影评笔记"
+                      >
+                        笔记↗
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="mo-btn mo-btn-sm mo-btn-ghost"

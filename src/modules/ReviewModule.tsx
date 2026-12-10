@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
+import { AsciiEmptyState } from '../components/AsciiEmptyState';
 import { MemoItem, ReviewCard } from '../types';
+import { ASCII_EMPTY_ART } from '../utils/asciiArt';
 import {
   applyFsrsRating,
   computeRetrievability,
@@ -13,8 +15,10 @@ interface ReviewModuleProps {
   cards: ReviewCard[];
   memos: MemoItem[];
   onUpdateCard: (card: ReviewCard) => void;
-  onAddCard: (front: string, back: string, deck: string) => void;
+  onAddCard: (front: string, back: string, deck: string, sourcePath?: string) => void;
   onDeleteCard: (id: string) => void;
+  onScanVaultCards?: () => Promise<number>;
+  onOpenVaultFile?: (path: string) => Promise<void>;
 }
 
 export const ReviewModule: React.FC<ReviewModuleProps> = ({
@@ -23,12 +27,15 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
   onUpdateCard,
   onAddCard,
   onDeleteCard,
+  onScanVaultCards,
+  onOpenVaultFile,
 }) => {
   const [selectedDeck, setSelectedDeck] = useState<string>('全部');
   const [revealed, setRevealed] = useState(false);
   const [reviewedToday, setReviewedToday] = useState(0);
   const [showAdd, setShowAdd] = useState(false);
   const [showList, setShowList] = useState(false);
+  const [scanningVault, setScanningVault] = useState(false);
 
   const [editingCard, setEditingCard] = useState<ReviewCard | null>(null);
   const [front, setFront] = useState('');
@@ -127,9 +134,28 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
       {/* Header & Deck Filter */}
       <AsciiBox
         title="FSRS 间隔复习"
+        code="FSRS·4.5"
         glyph="❖"
         rightSlot={
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {onScanVaultCards && (
+              <button
+                type="button"
+                className="mo-btn mo-btn-sm"
+                disabled={scanningVault}
+                onClick={async () => {
+                  setScanningVault(true);
+                  try {
+                    await onScanVaultCards();
+                  } finally {
+                    setScanningVault(false);
+                  }
+                }}
+                title="自动扫描库内 .md 中的「问题 :: 答案」与「==挖空==」"
+              >
+                {scanningVault ? '扫描中...' : '从库扫描 ::'}
+              </button>
+            )}
             <button type="button" className="mo-btn mo-btn-sm" onClick={handleImportLatestMemo}>
               从日记制卡
             </button>
@@ -269,6 +295,16 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
                     <div className="mo-muted" style={{ fontSize: 12 }}>{c.back}</div>
                   </div>
                   <div style={{ display: 'flex', gap: 4 }}>
+                    {c.sourcePath && onOpenVaultFile && (
+                      <button
+                        type="button"
+                        className="mo-btn mo-btn-sm mo-btn-ghost"
+                        onClick={() => void onOpenVaultFile(c.sourcePath!)}
+                        title={`打开原笔记 ${c.sourcePath}`}
+                      >
+                        原笔记 ↗
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="mo-btn mo-btn-sm mo-btn-ghost"
@@ -292,12 +328,24 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
       ) : currentCard ? (
         <AsciiBox
           title={`卡组 · ${currentCard.deck}`}
+          code="CARD"
           glyph="◈"
           rightSlot={
-            <span className="mo-muted" style={{ fontSize: 11 }}>
-              稳定度 {currentCard.stability}d · 难度 {currentCard.difficulty} · 留存率{' '}
-              {Math.round(computeRetrievability(currentCard) * 100)}%
-            </span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              {currentCard.sourcePath && onOpenVaultFile && (
+                <button
+                  type="button"
+                  className="mo-btn mo-btn-sm"
+                  onClick={() => void onOpenVaultFile(currentCard.sourcePath!)}
+                >
+                  打开原笔记 ↗
+                </button>
+              )}
+              <span className="mo-muted mo-mono" style={{ fontSize: 11 }}>
+                稳定度 {currentCard.stability}d · 难度 {currentCard.difficulty} · 留存率{' '}
+                {Math.round(computeRetrievability(currentCard) * 100)}%
+              </span>
+            </div>
           }
         >
           <div style={{ maxWidth: 680, margin: '12px auto', minHeight: 220, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 20 }}>
@@ -377,23 +425,33 @@ export const ReviewModule: React.FC<ReviewModuleProps> = ({
           </div>
         </AsciiBox>
       ) : (
-        <AsciiBox title={cards.length === 0 ? '暂无卡片' : '今日队列已清空'} glyph={cards.length === 0 ? '∅' : '✓'}>
-          <div style={{ textAlign: 'center', padding: '36px 12px' }}>
-            {cards.length === 0 ? (
-              <div className="mo-muted" style={{ fontSize: 12.5 }}>
-                暂无复习卡片，点击右上角「+ 新建卡片」开始添加
-              </div>
-            ) : (
-              <>
-                <pre className="mo-ascii-art" style={{ marginBottom: 14 }}>{`╭──────────────────────╮
+        <AsciiBox title={cards.length === 0 ? '暂无卡片' : '今日队列已清空'} code="QUEUE" glyph={cards.length === 0 ? '∅' : '✓'}>
+          {cards.length === 0 ? (
+            <AsciiEmptyState
+              art={ASCII_EMPTY_ART.review}
+              title="复习卡片库为空"
+              subtitle="在任意 Obsidian 笔记写「问题 :: 答案」或「==挖空==」即可一键扫描制卡"
+              actionLabel="+ 新建卡片"
+              onAction={() => setShowAdd(true)}
+              secondaryLabel={onScanVaultCards ? '从库扫描 :: 卡片' : undefined}
+              onSecondary={
+                onScanVaultCards
+                  ? () => {
+                      void onScanVaultCards();
+                    }
+                  : undefined
+              }
+            />
+          ) : (
+            <div style={{ textAlign: 'center', padding: '32px 12px' }}>
+              <pre className="mo-ascii-art" style={{ marginBottom: 14 }}>{`┌──────────────────────┐
 │   ✓  今日复习已完成   │
-╰──────────────────────╯`}</pre>
-                <div className="mo-muted" style={{ fontSize: 12 }}>
-                  本卡组所有到期卡片均已按 FSRS 算法重新排期。
-                </div>
-              </>
-            )}
-          </div>
+└──────────────────────┘`}</pre>
+              <div className="mo-muted" style={{ fontSize: 12 }}>
+                本卡组所有到期卡片均已按 FSRS-4.5 算法重新排期。
+              </div>
+            </div>
+          )}
         </AsciiBox>
       )}
     </div>

@@ -19,8 +19,10 @@ export type HomeBlockId =
   | 'clock'
   | 'companion'
   | 'stats'
-  | 'heatmap'
+  | 'vault-files'
   | 'todos'
+  | 'habits'
+  | 'heatmap'
   | 'recent-memos'
   | 'recent-shelf'
   | 'oracle';
@@ -45,6 +47,45 @@ export interface TodoItem {
   done: boolean;
 }
 
+export interface HabitItem {
+  id: string;
+  name: string;
+  dates: string[]; // YYYY-MM-DD
+  createdAt: string;
+}
+
+export interface FocusSession {
+  id: string;
+  label: string;
+  minutes: number;
+  date: string; // YYYY-MM-DD
+  endedAt: string;
+}
+
+export interface VaultFileSummary {
+  path: string;
+  basename: string;
+  folder: string;
+  mtime: number;
+  size: number;
+}
+
+export interface VaultTaskItem {
+  id: string;
+  filePath: string;
+  fileName: string;
+  line: number;
+  text: string;
+  done: boolean;
+}
+
+export interface VaultSearchHit {
+  path: string;
+  basename: string;
+  snippet: string;
+  score: number;
+}
+
 export interface MemoItem {
   id: string;
   content: string;
@@ -67,6 +108,7 @@ export interface ShelfItem {
   hoursPlayed?: number;
   posterSeed: 'dune' | 'threebody' | 'disco' | 'blade' | 'wukong' | 'design';
   customImageUrl?: string;
+  notePath?: string;
 }
 
 export interface ClipItem {
@@ -75,6 +117,8 @@ export interface ClipItem {
   url: string;
   source: string;
   excerpt: string;
+  fullText?: string;
+  notePath?: string;
   tags: string[];
   kind: 'rss' | 'clip';
   read: boolean;
@@ -93,6 +137,7 @@ export interface ReviewCard {
   front: string;
   back: string;
   deck: string;
+  sourcePath?: string;
   // FSRS memory state
   stability: number; // days
   difficulty: number; // 1..10
@@ -116,6 +161,7 @@ export interface OracleMessage {
   role: 'user' | 'assistant';
   content: string;
   citations?: string[];
+  citationPaths?: Record<string, string>;
   timestamp: string;
 }
 

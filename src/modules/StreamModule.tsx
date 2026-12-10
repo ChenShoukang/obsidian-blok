@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
+import { AsciiEmptyState } from '../components/AsciiEmptyState';
 import { MemoItem } from '../types';
+import { ASCII_EMPTY_ART } from '../utils/asciiArt';
 
 interface StreamModuleProps {
   memos: MemoItem[];
@@ -8,7 +10,16 @@ interface StreamModuleProps {
   onUpdateMemo: (id: string, content: string, mood: MemoItem['mood']) => void;
   onDeleteMemo: (id: string) => void;
   onSyncFromVault?: (volume: string) => Promise<void>;
+  onOpenVolumeInVault?: (volume: string) => Promise<void>;
+  onPromoteToTodo?: (text: string) => void;
+  onPromoteToCard?: (memo: MemoItem) => void;
 }
+
+const QUICK_TEMPLATES: { label: string; text: string; mood: MemoItem['mood'] }[] = [
+  { label: '日终复盘', text: '#复盘 今日完成：\n今日收获：\n明日首要：', mood: '☾' },
+  { label: '灵感速记', text: '#灵感 ', mood: '✦' },
+  { label: '阅读摘录', text: '#摘录 「」—— ', mood: '☀' },
+];
 
 const MOODS: { glyph: MemoItem['mood']; label: string }[] = [
   { glyph: '☀', label: '晴朗' },
@@ -28,6 +39,9 @@ export const StreamModule: React.FC<StreamModuleProps> = ({
   onUpdateMemo,
   onDeleteMemo,
   onSyncFromVault,
+  onOpenVolumeInVault,
+  onPromoteToTodo,
+  onPromoteToCard,
 }) => {
   const [draft, setDraft] = useState('');
   const [mood, setMood] = useState<MemoItem['mood']>('☀');
@@ -125,9 +139,19 @@ export const StreamModule: React.FC<StreamModuleProps> = ({
     <div className="mo-container">
       <AsciiBox
         title="写笔记"
+        code="STREAM"
         glyph="✎"
         rightSlot={
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {onOpenVolumeInVault && (
+              <button
+                type="button"
+                className="mo-btn mo-btn-sm"
+                onClick={() => void onOpenVolumeInVault(latestVolume)}
+              >
+                在库中打开 ↗
+              </button>
+            )}
             {onSyncFromVault && (
               <button
                 type="button"
@@ -146,6 +170,21 @@ export const StreamModule: React.FC<StreamModuleProps> = ({
           </div>
         }
       >
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          {QUICK_TEMPLATES.map((tpl) => (
+            <button
+              key={tpl.label}
+              type="button"
+              className="mo-tag"
+              onClick={() => {
+                setDraft(tpl.text);
+                setMood(tpl.mood);
+              }}
+            >
+              + {tpl.label}
+            </button>
+          ))}
+        </div>
         <textarea
           className="mo-textarea"
           rows={3}
@@ -223,10 +262,12 @@ export const StreamModule: React.FC<StreamModuleProps> = ({
       </div>
 
       {groupedVolumes.length === 0 ? (
-        <AsciiBox title="月度卷册" glyph="∅">
-          <div className="mo-muted" style={{ textAlign: 'center', padding: '24px 0' }}>
-            暂无匹配的记录
-          </div>
+        <AsciiBox title="月度卷册" code="ARCHIVE" glyph="∅">
+          <AsciiEmptyState
+            art={ASCII_EMPTY_ART.notes}
+            title="暂无笔记记录"
+            subtitle="在上方直接写下想法，或点「+ 日终复盘」套用模板，自动同步至 Blok/日记卷/"
+          />
         </AsciiBox>
       ) : (
         groupedVolumes.map(([volume, items]) => (
@@ -245,12 +286,32 @@ export const StreamModule: React.FC<StreamModuleProps> = ({
                       <strong className="mo-accent">[{m.mood}]</strong>{' '}
                       {m.createdAt.slice(0, 16).replace('T', ' ')}
                     </span>
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexWrap: 'wrap' }}>
                       {m.tags.map((t) => (
                         <span key={t} className="mo-tag" onClick={() => setActiveTag(t)}>
                           #{t}
                         </span>
                       ))}
+                      {!isEditing && onPromoteToTodo && (
+                        <button
+                          type="button"
+                          className="mo-btn mo-btn-sm mo-btn-ghost"
+                          onClick={() => onPromoteToTodo(m.content.slice(0, 80))}
+                          title="转为今日待办"
+                        >
+                          →待办
+                        </button>
+                      )}
+                      {!isEditing && onPromoteToCard && (
+                        <button
+                          type="button"
+                          className="mo-btn mo-btn-sm mo-btn-ghost"
+                          onClick={() => onPromoteToCard(m)}
+                          title="转为 FSRS 复习卡"
+                        >
+                          →复习卡
+                        </button>
+                      )}
                       {!isEditing && (
                         <button
                           type="button"

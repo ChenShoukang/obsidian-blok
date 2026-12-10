@@ -1,4 +1,4 @@
-import { ClipItem, MemoItem, ReviewCard } from '../types';
+import { ClipItem, FocusSession, HabitItem, MemoItem, ReviewCard } from '../types';
 
 export interface HeatmapDay {
   date: string;
@@ -29,7 +29,7 @@ export function getIsoWeekAndYearProgress(date: Date = new Date()): {
   return { isoWeek, yearPct };
 }
 
-function toLocalIsoDate(date: Date): string {
+export function toLocalIsoDate(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
@@ -38,13 +38,15 @@ function toLocalIsoDate(date: Date): string {
 
 /**
  * Builds a genuine 52-week (364-day) activity matrix aggregated directly from real user records:
- * Memos, Saved Clips/RSS, and Reviewed Cards.
+ * Memos, Saved Clips/RSS, Reviewed Cards, Habit Check-ins, and Completed Focus Sessions.
  */
 export function buildRealHeatmap(
   memos: MemoItem[],
   clips: ClipItem[],
   cards: ReviewCard[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  habits: HabitItem[] = [],
+  focusLogs: FocusSession[] = []
 ): HeatmapDay[] {
   const counts = new Map<string, number>();
 
@@ -57,6 +59,8 @@ export function buildRealHeatmap(
   memos.forEach((m) => bump(m.createdAt));
   clips.forEach((c) => bump(c.savedAt));
   cards.forEach((r) => bump(r.lastReview));
+  habits.forEach((h) => h.dates.forEach((d) => bump(d)));
+  focusLogs.forEach((f) => bump(f.date));
 
   const days = 364;
   const result: HeatmapDay[] = [];
@@ -70,4 +74,30 @@ export function buildRealHeatmap(
     result.push({ date: key, count, level });
   }
   return result;
+}
+
+/**
+ * Returns daily focus minutes for the last 7 days (oldest -> today) for ASCII sparklines.
+ */
+export function buildLast7DaysFocusSeries(
+  focusLogs: FocusSession[],
+  referenceDate: Date = new Date()
+): { dates: string[]; minutes: number[]; totalMinutes: number; todayMinutes: number } {
+  const map = new Map<string, number>();
+  focusLogs.forEach((s) => {
+    map.set(s.date, (map.get(s.date) || 0) + s.minutes);
+  });
+
+  const dates: string[] = [];
+  const minutes: number[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(referenceDate);
+    d.setDate(referenceDate.getDate() - i);
+    const key = toLocalIsoDate(d);
+    dates.push(key);
+    minutes.push(map.get(key) || 0);
+  }
+  const totalMinutes = minutes.reduce((a, b) => a + b, 0);
+  const todayMinutes = minutes[minutes.length - 1] || 0;
+  return { dates, minutes, totalMinutes, todayMinutes };
 }

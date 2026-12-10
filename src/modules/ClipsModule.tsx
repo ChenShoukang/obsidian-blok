@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
+import { AsciiEmptyState } from '../components/AsciiEmptyState';
 import { ClipItem, RssFeed } from '../types';
+import { ASCII_EMPTY_ART } from '../utils/asciiArt';
 import { parseRssXml } from '../utils/mediaSearch';
+import { extractReadableArticleFromHtml } from '../utils/webClipper';
 
 interface ClipsModuleProps {
   clips: ClipItem[];
@@ -13,7 +16,8 @@ interface ClipsModuleProps {
   onAddFeed: (feed: RssFeed) => void;
   onUpdateFeedFetched: (id: string, dateStr: string) => void;
   onDeleteFeed: (id: string) => void;
-  onConvertToCard: (clip: ClipItem) => void;
+  onConvertToCard: (clip: ClipItem, customExcerpt?: string) => void;
+  onOpenVaultFile?: (path: string) => Promise<void>;
 }
 
 export const ClipsModule: React.FC<ClipsModuleProps> = ({
@@ -27,6 +31,7 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
   onUpdateFeedFetched,
   onDeleteFeed,
   onConvertToCard,
+  onOpenVaultFile,
 }) => {
   const [tab, setTab] = useState<'all' | 'unread' | 'clip' | 'rss'>('all');
   const [showAddClip, setShowAddClip] = useState(false);
@@ -34,6 +39,9 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string>('');
+  const [quickUrl, setQuickUrl] = useState('');
+  const [clippingUrl, setClippingUrl] = useState(false);
+  const [readingClip, setReadingClip] = useState<ClipItem | null>(null);
 
   // Clip form
   const [clipTitle, setClipTitle] = useState('');
@@ -87,6 +95,41 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
     setClipExcerpt('');
     setClipTags('');
     setShowAddClip(false);
+  };
+
+  const handleQuickWebClip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetUrl = quickUrl.trim();
+    if (!targetUrl || clippingUrl) return;
+    setClippingUrl(true);
+    setSyncMsg('');
+    try {
+      const html = fetchText
+        ? await fetchText(targetUrl)
+        : await fetch(targetUrl).then((r) => {
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            return r.text();
+          });
+      const extracted = extractReadableArticleFromHtml(html, targetUrl);
+      onAddClip({
+        id: `c-${Date.now()}`,
+        title: extracted.title,
+        url: targetUrl,
+        source: extracted.source,
+        excerpt: extracted.excerpt,
+        fullText: extracted.fullText,
+        tags: ['网页剪藏', extracted.source],
+        kind: 'clip',
+        read: false,
+        savedAt: new Date().toISOString().slice(0, 10),
+      });
+      setQuickUrl('');
+      setSyncMsg(`✓ 已抓取正文并归档：「${extracted.title}」`);
+    } catch {
+      setSyncMsg('× 网页抓取失败（请检查链接或改用「+ 收藏文章」手动填入）');
+    } finally {
+      setClippingUrl(false);
+    }
   };
 
   const handleCreateFeed = (e: React.FormEvent) => {
@@ -184,9 +227,30 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
 
   return (
     <div className="mo-container">
+      {/* Quick Web Clipper Bar */}
+      <AsciiBox title="一键网页剪藏" code="CLIPPER" glyph="✂">
+        <form onSubmit={(e) => void handleQuickWebClip(e)} style={{ display: 'flex', gap: 8 }}>
+          <input
+            className="mo-input"
+            placeholder="> 粘贴任意文章链接 (https://...) 自动提取正文并存为库内 .md ..."
+            value={quickUrl}
+            onChange={(e) => setQuickUrl(e.target.value)}
+          />
+          <button
+            type="submit"
+            className="mo-btn mo-btn-primary"
+            disabled={clippingUrl || !quickUrl.trim()}
+            style={{ whiteSpace: 'nowrap' }}
+          >
+            {clippingUrl ? '抓取中...' : '抓取正文 ↵'}
+          </button>
+        </form>
+      </AsciiBox>
+
       {/* RSS Subscription Strip */}
       <AsciiBox
         title={`RSS 订阅源（${feeds.length}）`}
+        code="FEEDS"
         glyph="◎"
         rightSlot={
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -373,10 +437,16 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
       {/* Article / Clip Stream */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {filtered.length === 0 ? (
-          <AsciiBox title="收件箱" glyph="∅">
-            <div className="mo-muted" style={{ textAlign: 'center', padding: '24px 0' }}>
-              暂无条目
-            </div>
+          <AsciiBox title="收件箱" code="INBOX" glyph="∅">
+            <AsciiEmptyState
+              art={ASCII_EMPTY_ART.reading}
+              title="阅读收件箱为空"
+              subtitle="在上方粘贴网页链接一键抓取正文，或添加 RSS 订阅源"
+              actionLabel="+ 手动收藏"
+              onAction={() => setShowAddClip(true)}
+              secondaryLabel="+ 添加 RSS"
+              onSecondary={() => setShowAddFeed(true)}
+            />
           </AsciiBox>
         ) : (
           filtered.map((item) => (
@@ -428,8 +498,25 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
                   marginTop: 10,
                   paddingTop: 8,
                   borderTop: '1px dashed var(--mo-border)',
+                  flexWrap: 'wrap',
                 }}
               >
+                <button
+                  type="button"
+                  className="mo-btn mo-btn-sm"
+                  onClick={() => setReadingClip(item)}
+                >
+                  阅读器 ▤
+                </button>
+                {item.notePath && onOpenVaultFile && (
+                  <button
+                    type="button"
+                    className="mo-btn mo-btn-sm"
+                    onClick={() => void onOpenVaultFile(item.notePath!)}
+                  >
+                    打开 .md ↗
+                  </button>
+                )}
                 <button
                   type="button"
                   className="mo-btn mo-btn-sm"
@@ -456,6 +543,60 @@ export const ClipsModule: React.FC<ClipsModuleProps> = ({
           ))
         )}
       </div>
+
+      {/* Inline ASCII-Framed Distraction-Free Reader Modal */}
+      {readingClip && (
+        <div className="mo-overlay" onClick={() => setReadingClip(null)}>
+          <div className="mo-modal mo-reader-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="mo-box-header">
+              <div className="mo-box-title" style={{ overflow: 'hidden' }}>
+                <span className="mo-box-glyph">▤</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{readingClip.title}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {readingClip.notePath && onOpenVaultFile && (
+                  <button
+                    type="button"
+                    className="mo-btn mo-btn-sm"
+                    onClick={() => void onOpenVaultFile(readingClip.notePath!)}
+                  >
+                    在库中打开 ↗
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="mo-btn mo-btn-sm"
+                  onClick={() => setReadingClip(null)}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+            <div className="mo-reader-body">
+              <div className="mo-mono mo-muted" style={{ fontSize: 11 }}>
+                {readingClip.source} · {readingClip.savedAt} · 点击任意段落可一键转为 FSRS 复习卡
+              </div>
+              {(readingClip.fullText || readingClip.excerpt)
+                .split(/\n{2,}/)
+                .filter(Boolean)
+                .map((para, idx) => (
+                  <div
+                    key={idx}
+                    className="mo-reader-para"
+                    onClick={() => {
+                      onConvertToCard(readingClip, para.replace(/^##\s*/, ''));
+                      setReadingClip(null);
+                    }}
+                    title="点击此段落转为复习卡"
+                    style={{ cursor: 'pointer' }}
+                  >
+                    {para}
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

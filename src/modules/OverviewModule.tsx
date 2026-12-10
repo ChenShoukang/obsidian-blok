@@ -15,12 +15,15 @@ import { AnimatePresence, LayoutGroup, m } from 'motion/react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
 import { AsciiCompanionCanvas } from '../components/AsciiCompanionCanvas';
+import { AsciiEmptyState } from '../components/AsciiEmptyState';
 import { SortableBentoItem } from '../components/SortableBentoItem';
 import {
   BentoSpan,
   ByokConfig,
   ClipItem,
   CompanionMode,
+  FocusSession,
+  HabitItem,
   HomeBlockConfig,
   HomeBlockId,
   MediaCategory,
@@ -33,8 +36,25 @@ import {
   ThemeId,
   TodoItem,
   TreeSpecies,
+  VaultFileSummary,
+  VaultSearchHit,
+  VaultTaskItem,
 } from '../types';
-import { buildRealHeatmap, getIsoWeekAndYearProgress } from '../utils/dateMetrics';
+import {
+  ASCII_EMPTY_ART,
+  computeHabitStreak,
+  getLastNDates,
+  HEAT_GLYPHS,
+  renderAsciiBar,
+  renderBigClockLines,
+  renderSparkline,
+} from '../utils/asciiArt';
+import {
+  buildLast7DaysFocusSeries,
+  buildRealHeatmap,
+  getIsoWeekAndYearProgress,
+  toLocalIsoDate,
+} from '../utils/dateMetrics';
 import { isCardDue } from '../utils/fsrs';
 import { OracleModule } from './OracleModule';
 
@@ -45,6 +65,22 @@ interface OverviewModuleProps {
   clips: ClipItem[];
   cards: ReviewCard[];
   todos: TodoItem[];
+  habits: HabitItem[];
+  focusLogs: FocusSession[];
+  pinnedNotes: string[];
+  vaultTotalNotes: number | null;
+  vaultFiles: VaultFileSummary[];
+  vaultTasks: VaultTaskItem[];
+  onRefreshVault?: () => Promise<void>;
+  onOpenVaultFile?: (path: string) => Promise<void>;
+  onCreateVaultNote?: (title: string) => Promise<void>;
+  onToggleVaultTask?: (task: VaultTaskItem) => Promise<void>;
+  onTogglePinNote: (path: string) => void;
+  onAddHabit: (name: string) => void;
+  onToggleHabitDate: (habitId: string, isoDate: string) => void;
+  onDeleteHabit: (habitId: string) => void;
+  onSearchVaultNotes?: (query: string) => Promise<VaultSearchHit[]>;
+  onSaveOracleReplyToNote?: (content: string) => Promise<void>;
   homeBlocks: HomeBlockConfig[];
   onUpdateHomeBlocks: (next: HomeBlockConfig[]) => void;
   onResetHomeBlocks: () => void;
@@ -93,12 +129,23 @@ const BLOCK_LABELS: Record<HomeBlockId, string> = {
   clock: '时钟速记',
   companion: '宠物与种树',
   stats: '数据概览',
+  'vault-files': '库内文档',
+  todos: '待办与任务',
+  habits: '习惯打卡',
   heatmap: '活跃矩阵',
-  todos: '今日待办',
   'recent-memos': '近期笔记',
   'recent-shelf': '近期影音',
   oracle: 'AI 助手',
 };
+
+function formatRelativeTime(ms: number): string {
+  const diffMin = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+  if (diffMin < 1) return '刚刚';
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  return `${Math.floor(diffHr / 24)}d`;
+}
 
 export const OverviewModule: React.FC<OverviewModuleProps> = ({
   theme,
@@ -107,6 +154,22 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   clips,
   cards,
   todos,
+  habits,
+  focusLogs,
+  pinnedNotes,
+  vaultTotalNotes,
+  vaultFiles,
+  vaultTasks,
+  onRefreshVault,
+  onOpenVaultFile,
+  onCreateVaultNote,
+  onToggleVaultTask,
+  onTogglePinNote,
+  onAddHabit,
+  onToggleHabitDate,
+  onDeleteHabit,
+  onSearchVaultNotes,
+  onSaveOracleReplyToNote,
   homeBlocks,
   onUpdateHomeBlocks,
   onResetHomeBlocks,
@@ -137,6 +200,12 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   const [now, setNow] = useState<Date>(() => new Date());
   const [quickText, setQuickText] = useState('');
   const [todoDraft, setTodoDraft] = useState('');
+  const [todoTab, setTodoTab] = useState<'local' | 'vault'>('local');
+  const [habitDraft, setHabitDraft] = useState('');
+  const [fileQuery, setFileQuery] = useState('');
+  const [fileTab, setFileTab] = useState<'recent' | 'pinned'>('recent');
+  const [newNoteTitle, setNewNoteTitle] = useState('');
+  const [showNewNote, setShowNewNote] = useState(false);
   const [hoverDay, setHoverDay] = useState<{ date: string; count: number } | null>(null);
   const [editMode, setEditMode] = useState(false);
 
@@ -150,9 +219,16 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   }, []);
 
   const heatmap = useMemo(
-    () => buildRealHeatmap(memos, clips, cards),
-    [memos, clips, cards]
+    () => buildRealHeatmap(memos, clips, cards, now, habits, focusLogs),
+    [memos, clips, cards, habits, focusLogs, now.toDateString()]
   );
+  const focus7d = useMemo(
+    () => buildLast7DaysFocusSeries(focusLogs, now),
+    [focusLogs, now.toDateString()]
+  );
+  const last7Dates = useMemo(() => getLastNDates(7, now), [now.toDateString()]);
+  const todayIso = useMemo(() => toLocalIsoDate(now), [now.toDateString()]);
+
   const { isoWeek, yearPct } = useMemo(() => getIsoWeekAndYearProgress(now), [now]);
   const weeks = useMemo(() => {
     const cols: typeof heatmap[] = [];
@@ -165,6 +241,27 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   const dueCount = useMemo(() => cards.filter((c) => isCardDue(c)).length, [cards]);
   const unreadClips = useMemo(() => clips.filter((c) => !c.read).length, [clips]);
   const doneTodos = useMemo(() => todos.filter((t) => t.done).length, [todos]);
+  const pinnedSet = useMemo(() => new Set(pinnedNotes), [pinnedNotes]);
+
+  const filteredVaultFiles = useMemo(() => {
+    const q = fileQuery.trim().toLowerCase();
+    const base =
+      fileTab === 'pinned'
+        ? vaultFiles.filter((f) => pinnedSet.has(f.path))
+        : vaultFiles;
+    if (!q) return base.slice(0, 8);
+    return base
+      .filter(
+        (f) =>
+          f.basename.toLowerCase().includes(q) || f.folder.toLowerCase().includes(q)
+      )
+      .slice(0, 8);
+  }, [vaultFiles, fileQuery, fileTab, pinnedSet]);
+
+  const todayHabitsDone = useMemo(
+    () => habits.filter((h) => h.dates.includes(todayIso)).length,
+    [habits, todayIso]
+  );
 
   const visibleBlocks = useMemo(
     () => homeBlocks.filter((b) => b.visible),
@@ -208,42 +305,64 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
     setTodoDraft('');
   };
 
+  const handleHabitSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!habitDraft.trim()) return;
+    onAddHabit(habitDraft.trim());
+    setHabitDraft('');
+  };
+
+  const handleCreateNoteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newNoteTitle.trim() || !onCreateVaultNote) return;
+    await onCreateVaultNote(newNoteTitle.trim());
+    setNewNoteTitle('');
+    setShowNewNote(false);
+  };
+
   const hh = String(now.getHours()).padStart(2, '0');
   const mm = String(now.getMinutes()).padStart(2, '0');
   const ss = String(now.getSeconds()).padStart(2, '0');
-  const secStep = Math.round((now.getSeconds() / 59) * 26);
-  const secRuler = '━'.repeat(secStep) + '●' + '┄'.repeat(26 - secStep);
+  const bigClock = useMemo(() => renderBigClockLines(`${hh}:${mm}`), [hh, mm]);
+  const yearBar = renderAsciiBar(yearPct / 100, 18, 'block');
+  const secBar = renderAsciiBar(now.getSeconds() / 59, 18, 'thin');
 
   const renderBlockBody = (block: HomeBlockConfig) => {
     switch (block.id) {
       case 'clock':
         return (
           <div className="mo-clock-block">
+            <span className="mo-corner mo-corner-tl" aria-hidden="true">┌</span>
+            <span className="mo-corner mo-corner-tr" aria-hidden="true">┐</span>
+            <span className="mo-corner mo-corner-bl" aria-hidden="true">└</span>
+            <span className="mo-corner mo-corner-br" aria-hidden="true">┘</span>
             <div>
-              <div className="mo-hero-eyebrow">
-                <span className="mo-live-dot" />
+              <div className="mo-hero-eyebrow" style={{ justifyContent: 'space-between', width: '100%' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                  <span className="mo-live-dot" />
+                  <span>
+                    {todayIso} · {WEEKDAYS[now.getDay()]} · W{String(isoWeek).padStart(2, '0')}
+                  </span>
+                </span>
+                <span className="mo-mono">:{ss}</span>
+              </div>
+
+              <pre className="mo-ascii-clock-pre" aria-label={`${hh}:${mm}:${ss}`}>
+                {bigClock.join('\n')}
+              </pre>
+
+              <div className="mo-ascii-meter-line" style={{ marginTop: 10 }}>
                 <span>
-                  {now.toISOString().slice(0, 10)} · {WEEKDAYS[now.getDay()]} · 第 {isoWeek} 周 ({yearPct}%)
+                  YR <span className="mo-ascii-meter-bar">[{yearBar}]</span> {yearPct}%
                 </span>
-              </div>
-
-              <div className="mo-clock-display">
-                <span className="mo-clock-hm">
-                  {hh}:{mm}
-                </span>
-                <span className="mo-clock-sec">:{ss}</span>
-              </div>
-
-              <div className="mo-pulse-ruler">
-                <span className="mo-accent">{secRuler.slice(0, secStep + 1)}</span>
-                <span>{secRuler.slice(secStep + 1)}</span>
+                <span className="mo-muted">{secBar}</span>
               </div>
             </div>
 
             <form onSubmit={handleQuickSubmit} style={{ display: 'flex', gap: 8 }}>
               <input
                 className="mo-input"
-                placeholder="随手记一条笔记，支持 #标签..."
+                placeholder="> 随手记一条笔记，支持 #标签..."
                 value={quickText}
                 onChange={(e) => setQuickText(e.target.value)}
               />
@@ -257,6 +376,10 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
       case 'companion':
         return (
           <div className="mo-companion-block">
+            <span className="mo-corner mo-corner-tl" aria-hidden="true">┌</span>
+            <span className="mo-corner mo-corner-tr" aria-hidden="true">┐</span>
+            <span className="mo-corner mo-corner-bl" aria-hidden="true">└</span>
+            <span className="mo-corner mo-corner-br" aria-hidden="true">┘</span>
             <div className="mo-canvas-controls">
               <LayoutGroup id="blok-companion-tabs">
                 <div className="mo-segmented">
@@ -303,46 +426,402 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <div className={block.span <= 6 ? 'mo-stats-grid-2' : 'mo-stats-grid-4'}>
             <div className="mo-stat-card" style={{ cursor: 'pointer' }} onClick={() => onNavigate('stream')}>
-              <div className="mo-stat-label">笔记</div>
-              <div className="mo-stat-val">
-                {String(memos.length).padStart(2, '0')}
-                <span className="mo-muted" style={{ fontSize: 12, marginLeft: 5 }}>条</span>
+              <div className="mo-stat-label mo-mono">
+                {vaultTotalNotes !== null ? 'VAULT / 笔记' : 'NOTES / 笔记'}
               </div>
-            </div>
-            <div className="mo-stat-card" style={{ cursor: 'pointer' }} onClick={() => onNavigate('shelf')}>
-              <div className="mo-stat-label">影音</div>
               <div className="mo-stat-val">
-                {String(shelf.length).padStart(2, '0')}
-                <span className="mo-muted" style={{ fontSize: 12, marginLeft: 5 }}>部</span>
+                {String(vaultTotalNotes !== null ? vaultTotalNotes : memos.length).padStart(2, '0')}
+                <span className="mo-muted" style={{ fontSize: 11.5, marginLeft: 5 }}>
+                  {vaultTotalNotes !== null ? `篇 · 卷 ${memos.length}` : '条'}
+                </span>
               </div>
             </div>
             <div className="mo-stat-card" style={{ cursor: 'pointer' }} onClick={() => onNavigate('review')}>
-              <div className="mo-stat-label">待复习</div>
+              <div className="mo-stat-label mo-mono">FSRS / 待复习</div>
               <div className="mo-stat-val">
                 <span className={dueCount > 0 ? 'mo-accent' : ''}>
                   {String(dueCount).padStart(2, '0')}
                 </span>
-                <span className="mo-muted" style={{ fontSize: 12, marginLeft: 5 }}>张</span>
+                <span className="mo-muted" style={{ fontSize: 11.5, marginLeft: 5 }}>
+                  / {cards.length} 张
+                </span>
               </div>
             </div>
             <div className="mo-stat-card" style={{ cursor: 'pointer' }} onClick={() => onNavigate('clips')}>
-              <div className="mo-stat-label">未读阅读</div>
+              <div className="mo-stat-label mo-mono">READ / 未读</div>
               <div className="mo-stat-val">
                 {String(unreadClips).padStart(2, '0')}
-                <span className="mo-muted" style={{ fontSize: 12, marginLeft: 5 }}>篇</span>
+                <span className="mo-muted" style={{ fontSize: 11.5, marginLeft: 5 }}>
+                  篇 · 影音 {shelf.length}
+                </span>
+              </div>
+            </div>
+            <div className="mo-stat-card">
+              <div className="mo-stat-label mo-mono">FOCUS / 7日专注</div>
+              <div className="mo-stat-val" style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+                <span>
+                  {String(focus7d.todayMinutes).padStart(2, '0')}
+                  <span className="mo-muted" style={{ fontSize: 11.5, marginLeft: 4 }}>m</span>
+                </span>
+                <span className="mo-mono" style={{ fontSize: 14, letterSpacing: '0.06em' }}>
+                  {renderSparkline(focus7d.minutes, 'bar')}
+                </span>
               </div>
             </div>
           </div>
         );
 
+      case 'vault-files':
+        return (
+          <AsciiBox
+            title="库内文档"
+            code="VAULT"
+            glyph="▤"
+            rightSlot={
+              <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`mo-tag ${fileTab === 'recent' ? 'active' : ''}`}
+                  onClick={() => setFileTab('recent')}
+                >
+                  最近
+                </button>
+                <button
+                  type="button"
+                  className={`mo-tag ${fileTab === 'pinned' ? 'active' : ''}`}
+                  onClick={() => setFileTab('pinned')}
+                >
+                  置顶 {pinnedNotes.length}
+                </button>
+                {onCreateVaultNote && (
+                  <button
+                    type="button"
+                    className="mo-btn mo-btn-sm"
+                    onClick={() => setShowNewNote((v) => !v)}
+                  >
+                    + 新建
+                  </button>
+                )}
+                {onRefreshVault && (
+                  <button
+                    type="button"
+                    className="mo-btn mo-btn-sm mo-btn-ghost"
+                    onClick={() => void onRefreshVault()}
+                    title="刷新库文件"
+                  >
+                    ↻
+                  </button>
+                )}
+              </div>
+            }
+          >
+            {showNewNote && onCreateVaultNote && (
+              <form
+                onSubmit={(e) => void handleCreateNoteSubmit(e)}
+                style={{ display: 'flex', gap: 6, marginBottom: 10 }}
+              >
+                <input
+                  className="mo-input"
+                  placeholder="输入新笔记标题并直接打开..."
+                  value={newNoteTitle}
+                  onChange={(e) => setNewNoteTitle(e.target.value)}
+                  autoFocus
+                />
+                <button type="submit" className="mo-btn mo-btn-primary mo-btn-sm">
+                  创建
+                </button>
+              </form>
+            )}
+
+            {vaultFiles.length > 0 && (
+              <input
+                className="mo-input"
+                style={{ marginBottom: 8 }}
+                placeholder="筛选库内笔记名或目录..."
+                value={fileQuery}
+                onChange={(e) => setFileQuery(e.target.value)}
+              />
+            )}
+
+            {filteredVaultFiles.length === 0 ? (
+              <AsciiEmptyState
+                art={ASCII_EMPTY_ART.vaultFiles}
+                title={
+                  vaultTotalNotes === null
+                    ? '连接 Obsidian 库后自动显示真实文档'
+                    : fileTab === 'pinned'
+                      ? '暂无置顶笔记'
+                      : '未找到匹配文档'
+                }
+                subtitle={
+                  vaultTotalNotes === null
+                    ? '在 Obsidian 中启用 blok 即可 1 键直达任意 .md 笔记'
+                    : '点击任意文档旁的 ☆ 可置顶常用笔记'
+                }
+              />
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {filteredVaultFiles.map((f) => {
+                  const isPinned = pinnedSet.has(f.path);
+                  return (
+                    <div key={f.path} className="mo-vault-file-row">
+                      <button
+                        type="button"
+                        className="mo-vault-file-btn"
+                        onClick={() => onOpenVaultFile && void onOpenVaultFile(f.path)}
+                      >
+                        <span className="mo-mono mo-muted">├─</span>
+                        <span className="mo-vault-file-name">{f.basename}</span>
+                      </button>
+                      <span className="mo-vault-file-folder">{f.folder}</span>
+                      <span className="mo-mono mo-muted" style={{ fontSize: 10.5, minWidth: 28, textAlign: 'right' }}>
+                        {formatRelativeTime(f.mtime)}
+                      </span>
+                      <button
+                        type="button"
+                        className="mo-btn mo-btn-sm mo-btn-ghost"
+                        onClick={() => onTogglePinNote(f.path)}
+                        title={isPinned ? '取消置顶' : '置顶笔记'}
+                      >
+                        {isPinned ? '★' : '☆'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </AsciiBox>
+        );
+
+      case 'todos':
+        return (
+          <AsciiBox
+            title="待办与任务"
+            code="TASKS"
+            glyph="☑"
+            rightSlot={
+              <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className={`mo-tag ${todoTab === 'local' ? 'active' : ''}`}
+                  onClick={() => setTodoTab('local')}
+                >
+                  快捷 {doneTodos}/{todos.length}
+                </button>
+                <button
+                  type="button"
+                  className={`mo-tag ${todoTab === 'vault' ? 'active' : ''}`}
+                  onClick={() => setTodoTab('vault')}
+                >
+                  库任务 {vaultTasks.length}
+                </button>
+              </div>
+            }
+          >
+            {todoTab === 'local' ? (
+              <>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {todos.length === 0 ? (
+                    <AsciiEmptyState
+                      art={ASCII_EMPTY_ART.todos}
+                      title="今日待办已清空"
+                      subtitle="在下方添加待办，或切到「库任务」同步全库 - [ ] 事项"
+                    />
+                  ) : (
+                    todos.map((t) => (
+                      <div key={t.id} className="mo-todo-row" onClick={() => onToggleTodo(t.id)}>
+                        <span
+                          style={{
+                            textDecoration: t.done ? 'line-through' : 'none',
+                            color: t.done ? 'var(--mo-muted)' : 'var(--mo-fg)',
+                            fontSize: 13,
+                          }}
+                        >
+                          <span
+                            className={`mo-mono ${t.done ? 'mo-muted' : 'mo-accent'}`}
+                            style={{ marginRight: 10, fontWeight: 600 }}
+                          >
+                            {t.done ? '[×]' : '[ ]'}
+                          </span>
+                          {t.text}
+                        </span>
+                        <button
+                          type="button"
+                          className="mo-btn mo-btn-sm mo-btn-ghost"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteTodo(t.id);
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <form onSubmit={handleTodoSubmit} style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                  <input
+                    className="mo-input"
+                    placeholder="> 添加快捷待办..."
+                    value={todoDraft}
+                    onChange={(e) => setTodoDraft(e.target.value)}
+                  />
+                  <button type="submit" className="mo-btn">
+                    添加
+                  </button>
+                </form>
+              </>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {vaultTasks.length === 0 ? (
+                  <AsciiEmptyState
+                    art={ASCII_EMPTY_ART.todos}
+                    title="未扫描到未完成的库内任务"
+                    subtitle="在任意 Obsidian 笔记写入 - [ ] 任务内容，勾选可直接写回原文件"
+                    actionLabel={onRefreshVault ? '↻ 重新扫描' : undefined}
+                    onAction={onRefreshVault ? () => void onRefreshVault() : undefined}
+                  />
+                ) : (
+                  vaultTasks.slice(0, 10).map((vt) => (
+                    <div
+                      key={vt.id}
+                      className="mo-todo-row"
+                      onClick={() => onToggleVaultTask && void onToggleVaultTask(vt)}
+                    >
+                      <span style={{ fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <span className="mo-mono mo-accent" style={{ marginRight: 8, fontWeight: 600 }}>
+                          [ ]
+                        </span>
+                        {vt.text}
+                      </span>
+                      <button
+                        type="button"
+                        className="mo-task-source-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onOpenVaultFile) void onOpenVaultFile(vt.filePath);
+                        }}
+                        title={`打开 ${vt.filePath}`}
+                      >
+                        [[{vt.fileName}]]
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </AsciiBox>
+        );
+
+      case 'habits': {
+        const habitRatio = habits.length > 0 ? todayHabitsDone / habits.length : 0;
+        return (
+          <AsciiBox
+            title="习惯打卡"
+            code="HABITS"
+            glyph="▲"
+            rightSlot={
+              <span className="mo-mono mo-muted" style={{ fontSize: 11 }}>
+                [{renderAsciiBar(habitRatio, 8, 'shade')}] {todayHabitsDone}/{habits.length}
+              </span>
+            }
+          >
+            {habits.length === 0 ? (
+              <AsciiEmptyState
+                art={ASCII_EMPTY_ART.habits}
+                title="建立每日微习惯"
+                subtitle="每天勾选自动累积连续天数并同步点亮 52 周活跃矩阵"
+              />
+            ) : (
+              <div>
+                <div
+                  className="mo-mono mo-muted"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(0, 1fr) auto auto auto',
+                    gap: 10,
+                    fontSize: 10,
+                    paddingBottom: 6,
+                    borderBottom: '1px solid var(--mo-border)',
+                  }}
+                >
+                  <span>习惯</span>
+                  <div className="mo-habit-cells">
+                    {last7Dates.map((d) => (
+                      <span key={d} style={{ width: 24, textAlign: 'center' }}>
+                        {d.slice(8)}
+                      </span>
+                    ))}
+                  </div>
+                  <span style={{ minWidth: 44, textAlign: 'right' }}>连续</span>
+                  <span style={{ width: 24 }} />
+                </div>
+                {habits.map((h) => {
+                  const dateSet = new Set(h.dates);
+                  const streak = computeHabitStreak(h.dates, now);
+                  return (
+                    <div key={h.id} className="mo-habit-row">
+                      <span className="mo-habit-name" title={h.name}>
+                        {h.name}
+                      </span>
+                      <div className="mo-habit-cells">
+                        {last7Dates.map((d) => {
+                          const done = dateSet.has(d);
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              className={`mo-habit-cell ${done ? 'done' : ''}`}
+                              onClick={() => onToggleHabitDate(h.id, d)}
+                              title={`${h.name} · ${d}`}
+                            >
+                              {done ? '×' : '·'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <span className="mo-habit-streak">▲ {streak}d</span>
+                      <button
+                        type="button"
+                        className="mo-btn mo-btn-sm mo-btn-ghost"
+                        onClick={() => onDeleteHabit(h.id)}
+                        title="删除习惯"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <form onSubmit={handleHabitSubmit} style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <input
+                className="mo-input"
+                placeholder="> 添加每日习惯（如 阅读 30 分钟 / 运动）..."
+                value={habitDraft}
+                onChange={(e) => setHabitDraft(e.target.value)}
+              />
+              <button type="submit" className="mo-btn">
+                添加
+              </button>
+            </form>
+          </AsciiBox>
+        );
+      }
+
       case 'heatmap':
         return (
           <AsciiBox
             title="活跃矩阵"
+            code="MATRIX·52W"
             glyph="▦"
             rightSlot={
               <span className="mo-muted mo-mono" style={{ fontSize: 11 }}>
-                {hoverDay ? `${hoverDay.date} · ${hoverDay.count} 条` : '过去 52 周记录分布'}
+                {hoverDay
+                  ? `${hoverDay.date} · ${hoverDay.count} 项`
+                  : `· ░ ▒ ▓ █  近 52 周（笔记·阅读·复习·习惯·专注）`}
               </span>
             }
           >
@@ -351,13 +830,15 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
                 {weeks.map((week, wi) => (
                   <div className="mo-heat-col" key={wi}>
                     {week.map((day) => (
-                      <div
+                      <span
                         key={day.date}
-                        className="mo-heat-cell"
-                        data-lv={day.level}
+                        className="mo-heat-ascii-cell"
+                        data-level={day.level}
                         onMouseEnter={() => setHoverDay({ date: day.date, count: day.count })}
                         onMouseLeave={() => setHoverDay(null)}
-                      />
+                      >
+                        {HEAT_GLYPHS[day.level]}
+                      </span>
                     ))}
                   </div>
                 ))}
@@ -366,73 +847,11 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
           </AsciiBox>
         );
 
-      case 'todos':
-        return (
-          <AsciiBox
-            title="今日待办"
-            glyph="☑"
-            rightSlot={
-              <span className="mo-muted mo-mono" style={{ fontSize: 11 }}>
-                {doneTodos} / {todos.length}
-              </span>
-            }
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {todos.length === 0 ? (
-                <div className="mo-muted" style={{ padding: '14px 4px', fontSize: 12.5 }}>
-                  暂无待办
-                </div>
-              ) : (
-                todos.map((t) => (
-                  <div key={t.id} className="mo-todo-row" onClick={() => onToggleTodo(t.id)}>
-                    <span
-                      style={{
-                        textDecoration: t.done ? 'line-through' : 'none',
-                        color: t.done ? 'var(--mo-muted)' : 'var(--mo-fg)',
-                        fontSize: 13,
-                      }}
-                    >
-                      <span
-                        className={`mo-mono ${t.done ? 'mo-muted' : 'mo-accent'}`}
-                        style={{ marginRight: 10, fontWeight: 600 }}
-                      >
-                        {t.done ? '[x]' : '[ ]'}
-                      </span>
-                      {t.text}
-                    </span>
-                    <button
-                      type="button"
-                      className="mo-btn mo-btn-sm mo-btn-ghost"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteTodo(t.id);
-                      }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <form onSubmit={handleTodoSubmit} style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-              <input
-                className="mo-input"
-                placeholder="添加新待办..."
-                value={todoDraft}
-                onChange={(e) => setTodoDraft(e.target.value)}
-              />
-              <button type="submit" className="mo-btn">
-                添加
-              </button>
-            </form>
-          </AsciiBox>
-        );
-
       case 'recent-memos':
         return (
           <AsciiBox
             title="近期笔记"
+            code="STREAM"
             glyph="≡"
             rightSlot={
               <button
@@ -446,26 +865,30 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {memos.length === 0 ? (
-                <div className="mo-muted" style={{ padding: '14px 4px', fontSize: 12.5 }}>
-                  暂无笔记
-                </div>
+                <AsciiEmptyState
+                  art={ASCII_EMPTY_ART.notes}
+                  title="暂无笔记"
+                  subtitle="在时钟速记框写下第一条，自动归档至月度 Markdown 卷"
+                  actionLabel="[ 写笔记 ]"
+                  onAction={() => onNavigate('stream')}
+                />
               ) : (
-                memos.slice(0, 3).map((m, idx) => (
+                memos.slice(0, 3).map((memo, idx) => (
                   <div
-                    key={m.id}
+                    key={memo.id}
                     style={{
                       paddingTop: idx === 0 ? 0 : 12,
-                      borderTop: idx === 0 ? 'none' : '1px solid var(--mo-border)',
+                      borderTop: idx === 0 ? 'none' : '1px dashed var(--mo-border)',
                     }}
                   >
                     <div className="mo-memo-meta" style={{ marginBottom: 4 }}>
                       <span>
-                        {m.mood} {m.createdAt.slice(5, 16).replace('T', ' ')}
+                        {memo.mood} {memo.createdAt.slice(5, 16).replace('T', ' ')}
                       </span>
-                      <span>{m.tags.map((t) => `#${t}`).join(' ')}</span>
+                      <span>{memo.tags.map((t) => `#${t}`).join(' ')}</span>
                     </div>
                     <div className="mo-memo-content" style={{ fontSize: 13 }}>
-                      {m.content}
+                      {memo.content}
                     </div>
                   </div>
                 ))
@@ -478,6 +901,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="近期影音"
+            code="SHELF"
             glyph="◫"
             rightSlot={
               <button
@@ -491,9 +915,12 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {shelf.length === 0 ? (
-                <div className="mo-muted" style={{ padding: '14px 4px', fontSize: 12.5 }}>
-                  暂无影音记录
-                </div>
+                <AsciiEmptyState
+                  art={ASCII_EMPTY_ART.shelf}
+                  title="暂无影音记录"
+                  actionLabel="[ 添加作品 ]"
+                  onAction={() => onNavigate('shelf')}
+                />
               ) : (
                 shelf.slice(0, 4).map((item, idx) => (
                   <div
@@ -504,7 +931,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
                       alignItems: 'center',
                       gap: 10,
                       paddingTop: idx === 0 ? 0 : 10,
-                      borderTop: idx === 0 ? 'none' : '1px solid var(--mo-border)',
+                      borderTop: idx === 0 ? 'none' : '1px dashed var(--mo-border)',
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
@@ -542,6 +969,9 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
             messages={oracleMessages}
             setMessages={setOracleMessages}
             onClearMessages={onClearOracleMessages}
+            onSearchVaultNotes={onSearchVaultNotes}
+            onOpenVaultFile={onOpenVaultFile}
+            onSaveReplyToNote={onSaveOracleReplyToNote}
             compact
             pinnedOnHome={pinOracleToHome}
             onTogglePinHome={onTogglePinOracle}
@@ -558,7 +988,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         <span className="mo-muted mo-mono" style={{ fontSize: 11.5 }}>
           {editMode
             ? '拖动 ⋮⋮ 排序 · 点击比例调整积木宽度 · 点击 × 隐藏'
-            : `${visibleBlocks.length} 个主页积木`}
+            : `[ ${String(visibleBlocks.length).padStart(2, '0')} / ${homeBlocks.length} 积木 ]`}
         </span>
 
         <div style={{ display: 'flex', gap: 8 }}>
@@ -577,7 +1007,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         </div>
       </div>
 
-      {/* Block Library Dock (Spring Smooth Unfold) */}
+      {/* Block Library Dock */}
       <AnimatePresence initial={false}>
         {editMode && (
           <m.div

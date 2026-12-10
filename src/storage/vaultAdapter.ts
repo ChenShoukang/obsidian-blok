@@ -10,6 +10,8 @@ import {
   ByokConfig,
   ClipItem,
   CompanionMode,
+  FocusSession,
+  HabitItem,
   HomeBlockConfig,
   MemoItem,
   OracleMessage,
@@ -21,6 +23,9 @@ import {
   ThemeId,
   TodoItem,
   TreeSpecies,
+  VaultFileSummary,
+  VaultSearchHit,
+  VaultTaskItem,
 } from '../types';
 import { EncryptedVaultBlob } from '../utils/cryptoVault';
 
@@ -28,9 +33,11 @@ export const DEFAULT_HOME_BLOCKS: HomeBlockConfig[] = [
   { id: 'clock', span: 6, visible: true },
   { id: 'companion', span: 6, visible: true },
   { id: 'stats', span: 12, visible: true },
-  { id: 'heatmap', span: 12, visible: true },
+  { id: 'vault-files', span: 6, visible: true },
   { id: 'todos', span: 6, visible: true },
+  { id: 'habits', span: 6, visible: true },
   { id: 'recent-memos', span: 6, visible: true },
+  { id: 'heatmap', span: 12, visible: true },
   { id: 'recent-shelf', span: 6, visible: false },
   { id: 'oracle', span: 12, visible: true },
 ];
@@ -57,6 +64,9 @@ export interface PersistedState {
   posterMode: PosterRenderMode;
   growthPoints: number;
   todos: TodoItem[];
+  habits: HabitItem[];
+  focusLogs: FocusSession[];
+  pinnedNotes: string[];
   memos: MemoItem[];
   shelf: ShelfItem[];
   clips: ClipItem[];
@@ -81,6 +91,9 @@ export const DEFAULT_PERSISTED_STATE: PersistedState = {
   posterMode: 'ascii',
   growthPoints: 0,
   todos: SEED_TODOS,
+  habits: [],
+  focusLogs: [],
+  pinnedNotes: [],
   memos: SEED_MEMOS,
   shelf: SEED_SHELF,
   clips: SEED_CLIPS,
@@ -110,6 +123,18 @@ export interface StorageAdapter {
   syncClipsMd?: (clips: ClipItem[], baseFolder: string) => Promise<void>;
   syncReviewCardsMd?: (cards: ReviewCard[], baseFolder: string) => Promise<void>;
   syncEncryptedVaultFile?: (blob: EncryptedVaultBlob, baseFolder: string) => Promise<void>;
+  // Deep Obsidian Vault bridge (v2.0)
+  listVaultFiles?: () => Promise<{ totalNotes: number; recentFiles: VaultFileSummary[] }>;
+  openVaultFile?: (path: string) => Promise<void>;
+  createAndOpenVaultNote?: (folder: string, title: string, content: string) => Promise<string>;
+  scanVaultTasks?: (limit?: number) => Promise<VaultTaskItem[]>;
+  toggleVaultTask?: (filePath: string, line: number) => Promise<boolean>;
+  scanVaultFlashcards?: () => Promise<
+    Array<{ front: string; back: string; deck: string; sourcePath: string }>
+  >;
+  searchVaultNotes?: (query: string, limit?: number) => Promise<VaultSearchHit[]>;
+  saveClipMarkdownNote?: (clip: ClipItem, baseFolder: string) => Promise<string>;
+  saveShelfMarkdownNote?: (item: ShelfItem, baseFolder: string) => Promise<string>;
 }
 
 export function buildMonthlyVolumeMarkdown(volume: string, items: MemoItem[]): string {
@@ -281,6 +306,9 @@ export function mergeWithDefaults(parsed: Partial<PersistedState> | null): Persi
     ...parsed,
     theme: parsed.theme === 'paper' ? 'paper' : 'void',
     homeBlocks: reconciledBlocks,
+    habits: Array.isArray(parsed.habits) ? parsed.habits : [],
+    focusLogs: Array.isArray(parsed.focusLogs) ? parsed.focusLogs : [],
+    pinnedNotes: Array.isArray(parsed.pinnedNotes) ? parsed.pinnedNotes : [],
     byokConfig: {
       ...DEFAULT_PERSISTED_STATE.byokConfig,
       ...(parsed.byokConfig || {}),

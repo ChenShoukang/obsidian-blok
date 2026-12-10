@@ -1,5 +1,7 @@
 import { AnimatePresence, domAnimation, LayoutGroup, LazyMotion, m, MotionConfig } from 'motion/react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AsciiScrambleText } from './components/AsciiScrambleText';
+import { AsciiStatusBar } from './components/AsciiStatusBar';
 import { FloatingPet } from './components/FloatingPet';
 import { SEED_VAULT } from './data/seedData';
 import { ClipsModule } from './modules/ClipsModule';
@@ -31,8 +33,12 @@ import {
   ShelfItem,
   ThemeId,
   TreeSpecies,
+  VaultFileSummary,
+  VaultTaskItem,
 } from './types';
+import { renderAsciiBar } from './utils/asciiArt';
 import { EncryptedVaultBlob } from './utils/cryptoVault';
+import { buildLast7DaysFocusSeries, toLocalIsoDate } from './utils/dateMetrics';
 import { isCardDue } from './utils/fsrs';
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -74,6 +80,12 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const [pomoDuration, setPomoDuration] = useState<number>(25 * 60);
   const [pomoLeft, setPomoLeft] = useState<number>(25 * 60);
   const [pomoRunning, setPomoRunning] = useState<boolean>(false);
+  const [pomoLabel, setPomoLabel] = useState<string>('深度专注');
+
+  // Real Obsidian Vault live state
+  const [vaultTotalNotes, setVaultTotalNotes] = useState<number | null>(null);
+  const [vaultFiles, setVaultFiles] = useState<VaultFileSummary[]>([]);
+  const [vaultTasks, setVaultTasks] = useState<VaultTaskItem[]>([]);
 
   const [spinnerIdx, setSpinnerIdx] = useState(0);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -81,6 +93,30 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const [toast, setToast] = useState<string | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+
+  const refreshVaultSnapshot = useCallback(async () => {
+    if (adapter.listVaultFiles) {
+      try {
+        const res = await adapter.listVaultFiles();
+        setVaultTotalNotes(res.totalNotes);
+        setVaultFiles(res.recentFiles);
+      } catch {
+        // ignore transient read errors
+      }
+    }
+    if (adapter.scanVaultTasks) {
+      try {
+        const tasks = await adapter.scanVaultTasks(40);
+        setVaultTasks(tasks);
+      } catch {
+        // ignore
+      }
+    }
+  }, [adapter]);
+
+  useEffect(() => {
+    void refreshVaultSnapshot();
+  }, [refreshVaultSnapshot]);
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
@@ -123,15 +159,30 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
       setPomoLeft((prev) => {
         if (prev <= 1) {
           setPomoRunning(false);
-          setState((s) => ({ ...s, growthPoints: s.growthPoints + 3 }));
-          showToast('✓ 专注完成 · 小树成长 +3');
+          const mins = Math.max(1, Math.round(pomoDuration / 60));
+          const now = new Date();
+          setState((s) => ({
+            ...s,
+            growthPoints: s.growthPoints + 3,
+            focusLogs: [
+              {
+                id: `f-${Date.now()}`,
+                label: pomoLabel.trim() || '深度专注',
+                minutes: mins,
+                date: toLocalIsoDate(now),
+                endedAt: now.toISOString(),
+              },
+              ...s.focusLogs,
+            ].slice(0, 400),
+          }));
+          showToast(`✓ 完成 ${mins}m 专注（${pomoLabel.trim() || '深度专注'}）· 小树 +3`);
           return pomoDuration;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [pomoRunning, pomoDuration]);
+  }, [pomoRunning, pomoDuration, pomoLabel]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -238,6 +289,146 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
   const deleteTodo = (id: string) => {
     setState((s) => ({ ...s, todos: s.todos.filter((t) => t.id !== id) }));
+  };
+
+  // Daily Habits
+  const addHabit = (name: string) => {
+    setState((s) => ({
+      ...s,
+      habits: [
+        ...s.habits,
+        {
+          id: `h-${Date.now()}`,
+          name,
+          dates: [],
+          createdAt: toLocalIsoDate(new Date()),
+        },
+      ],
+    }));
+    showToast(`✓ 已添加习惯「${name}」`);
+  };
+
+  const toggleHabitDate = (habitId: string, isoDate: string) => {
+    setState((s) => {
+      let gained = false;
+      const nextHabits = s.habits.map((h) => {
+        if (h.id !== habitId) return h;
+        const exists = h.dates.includes(isoDate);
+        if (!exists) gained = true;
+        return {
+          ...h,
+          dates: exists ? h.dates.filter((d) => d !== isoDate) : [...h.dates, isoDate],
+        };
+      });
+      return {
+        ...s,
+        habits: nextHabits,
+        growthPoints: gained ? s.growthPoints + 1 : s.growthPoints,
+      };
+    });
+  };
+
+  const deleteHabit = (habitId: string) => {
+    setState((s) => ({ ...s, habits: s.habits.filter((h) => h.id !== habitId) }));
+  };
+
+  // Real Obsidian Vault actions
+  const togglePinNote = (path: string) => {
+    setState((s) => {
+      const exists = s.pinnedNotes.includes(path);
+      return {
+        ...s,
+        pinnedNotes: exists
+          ? s.pinnedNotes.filter((p) => p !== path)
+          : [path, ...s.pinnedNotes],
+      };
+    });
+  };
+
+  const handleOpenVaultFile = async (path: string) => {
+    if (!adapter.openVaultFile) return;
+    await adapter.openVaultFile(path);
+  };
+
+  const handleCreateVaultNote = async (title: string) => {
+    if (!adapter.createAndOpenVaultNote) return;
+    const today = toLocalIsoDate(new Date());
+    const content = `---\ntitle: "${title.replace(/"/g, '\\"')}"\ncreated: ${today}\n---\n\n# ${title}\n\n`;
+    await adapter.createAndOpenVaultNote('', title, content);
+    showToast(`✓ 已创建并打开《${title}》`);
+    await refreshVaultSnapshot();
+  };
+
+  const handleToggleVaultTask = async (task: VaultTaskItem) => {
+    if (!adapter.toggleVaultTask) return;
+    const ok = await adapter.toggleVaultTask(task.filePath, task.line);
+    if (ok) {
+      setVaultTasks((prev) => prev.filter((t) => t.id !== task.id));
+      setState((s) => ({ ...s, growthPoints: s.growthPoints + 1 }));
+      showToast(`✓ 已回写 ${task.fileName}.md`);
+    }
+  };
+
+  const handleOpenVolumeInVault = async (volume: string) => {
+    if (!adapter.openVaultFile) return;
+    const path = `${state.baseFolder}/日记卷/${volume}.md`;
+    await adapter.openVaultFile(path);
+  };
+
+  const handleOpenShelfNote = async (item: ShelfItem) => {
+    if (!adapter.saveShelfMarkdownNote) return;
+    const notePath = await adapter.saveShelfMarkdownNote(item, state.baseFolder);
+    if (item.notePath !== notePath) {
+      updateShelfItem({ ...item, notePath });
+    }
+    showToast(`✓ 已打开《${item.title}》笔记`);
+    await refreshVaultSnapshot();
+  };
+
+  const handleScanVaultFlashcards = async (): Promise<number> => {
+    if (!adapter.scanVaultFlashcards) return 0;
+    const found = await adapter.scanVaultFlashcards();
+    const existingKeys = new Set(state.reviewCards.map((c) => `${c.front}::${c.back}`));
+    const fresh = found.filter((c) => !existingKeys.has(`${c.front}::${c.back}`));
+    if (fresh.length === 0) {
+      showToast('未发现新的库内 :: 或 ==挖空== 卡片');
+      return 0;
+    }
+    const nowIso = new Date().toISOString();
+    const newCards: ReviewCard[] = fresh.map((c, idx) => ({
+      id: `rv-${Date.now()}-${idx}`,
+      front: c.front,
+      back: c.back,
+      deck: c.deck,
+      sourcePath: c.sourcePath,
+      stability: 0,
+      difficulty: 5,
+      reps: 0,
+      lapses: 0,
+      due: nowIso,
+    }));
+    setState((s) => {
+      const nextCards = [...newCards, ...s.reviewCards];
+      if (adapter.syncReviewCardsMd) {
+        void adapter.syncReviewCardsMd(nextCards, s.baseFolder);
+      }
+      return { ...s, reviewCards: nextCards };
+    });
+    showToast(`✓ 从库中导入 ${newCards.length} 张新卡片`);
+    return newCards.length;
+  };
+
+  const handleSaveOracleReplyToNote = async (content: string) => {
+    if (!adapter.createAndOpenVaultNote) return;
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+    const title = `助手笔记 ${stamp}`;
+    await adapter.createAndOpenVaultNote(
+      `${state.baseFolder}/助手笔记`,
+      title,
+      `---\ntitle: "${title}"\ntype: blok-oracle\n---\n\n${content}\n`
+    );
+    showToast(`✓ 已保存至 ${state.baseFolder}/助手笔记/`);
+    await refreshVaultSnapshot();
   };
 
   // Memos (Full CRUD + Two-way Vault Markdown Sync)
@@ -363,6 +554,14 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
       }
       return { ...s, clips: nextClips, growthPoints: s.growthPoints + 1 };
     });
+    if (adapter.saveClipMarkdownNote && clip.fullText) {
+      void adapter.saveClipMarkdownNote(clip, state.baseFolder).then((notePath) => {
+        setState((s) => ({
+          ...s,
+          clips: s.clips.map((c) => (c.id === clip.id ? { ...c, notePath } : c)),
+        }));
+      });
+    }
     showToast(`✓ 已保存「${clip.title.slice(0, 14)}」`);
   };
 
@@ -403,12 +602,13 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   };
 
   // Review Cards (FSRS)
-  const addReviewCard = (front: string, back: string, deck: string) => {
+  const addReviewCard = (front: string, back: string, deck: string, sourcePath?: string) => {
     const card: ReviewCard = {
       id: `r-${Date.now()}`,
       front,
       back,
       deck,
+      sourcePath,
       stability: 0,
       difficulty: 5,
       reps: 0,
@@ -445,8 +645,13 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
     });
   };
 
-  const convertClipToCard = (clip: ClipItem) => {
-    addReviewCard(clip.title, clip.excerpt, clip.tags[0] || '阅读摘录');
+  const convertClipToCard = (clip: ClipItem, customExcerpt?: string) => {
+    addReviewCard(
+      clip.title,
+      customExcerpt || clip.excerpt,
+      clip.tags[0] || '阅读摘录',
+      clip.notePath
+    );
     setActiveModule('review');
   };
 
@@ -474,6 +679,11 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
     } else if (cmd.startsWith('/待办 ')) {
       addTodo(cmd.slice(4).trim());
       setActiveModule('overview');
+    } else if (cmd.startsWith('/习惯 ')) {
+      addHabit(cmd.slice(4).trim());
+      setActiveModule('overview');
+    } else if (cmd.startsWith('/新建 ')) {
+      void handleCreateVaultNote(cmd.slice(4).trim());
     } else if (cmd === '/白') {
       setTheme('paper');
     } else if (cmd === '/黑') {
@@ -517,11 +727,17 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
   const dueCount = useMemo(() => reviewCards.filter((c) => isCardDue(c)).length, [reviewCards]);
   const unreadClips = useMemo(() => clips.filter((c) => !c.read).length, [clips]);
+  const pendingTodoCount = useMemo(
+    () => todos.filter((t) => !t.done).length + vaultTasks.length,
+    [todos, vaultTasks]
+  );
+  const focus7d = useMemo(() => buildLast7DaysFocusSeries(state.focusLogs), [state.focusLogs]);
   const currentNav = NAV_ITEMS.find((n) => n.id === activeModule) || NAV_ITEMS[0];
 
   const pomoMin = String(Math.floor(pomoLeft / 60)).padStart(2, '0');
   const pomoSec = String(pomoLeft % 60).padStart(2, '0');
-  const pomoPct = Math.round((1 - pomoLeft / Math.max(1, pomoDuration)) * 100);
+  const pomoRatio = 1 - pomoLeft / Math.max(1, pomoDuration);
+  const pomoAsciiBar = renderAsciiBar(pomoRatio, 16, 'block');
 
   return (
     <LazyMotion features={domAnimation}>
@@ -584,14 +800,18 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
               <div className="mo-sidebar-footer">
                 <div className="mo-pomo-widget">
                   <div className="mo-pomo-top">
-                    <span className="mo-pomo-label">番茄专注</span>
+                    <span className="mo-pomo-label mo-mono">FOCUS</span>
                     <span className="mo-pomo-time">
                       {pomoMin}:{pomoSec}
                     </span>
                   </div>
-                  <div className="mo-pomo-track">
-                    <div className="mo-pomo-fill" style={{ width: `${pomoPct}%` }} />
-                  </div>
+                  <input
+                    className="mo-pomo-tag-input"
+                    value={pomoLabel}
+                    onChange={(e) => setPomoLabel(e.target.value)}
+                    placeholder="专注主题..."
+                  />
+                  <div className="mo-pomo-ascii-bar">[{pomoAsciiBar}]</div>
                   <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
                     {POMODORO_PRESETS.map((mins) => (
                       <button
@@ -632,8 +852,8 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                 </div>
 
                 <div className="mo-sidebar-meta">
-                  <span>{memos.length + shelf.length + clips.length} 篇归档</span>
-                  <span>v1.0</span>
+                  <span>{vaultTotalNotes !== null ? `库 ${vaultTotalNotes} 篇` : `${memos.length + shelf.length + clips.length} 归档`}</span>
+                  <span>v2.0</span>
                 </div>
               </div>
             </aside>
@@ -641,8 +861,8 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
             <div className="mo-content-col">
               <header className="mo-topbar">
                 <div className="mo-page-title">
-                  <span className="mo-page-idx">{currentNav.idx}</span>
-                  <span>{currentNav.label}</span>
+                  <span className="mo-page-idx">[{currentNav.idx}]</span>
+                  <AsciiScrambleText text={currentNav.label} />
                 </div>
 
                 <div className="mo-topbar-right">
@@ -707,6 +927,26 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         clips={clips}
                         cards={reviewCards}
                         todos={todos}
+                        habits={state.habits}
+                        focusLogs={state.focusLogs}
+                        pinnedNotes={state.pinnedNotes}
+                        vaultTotalNotes={vaultTotalNotes}
+                        vaultFiles={vaultFiles}
+                        vaultTasks={vaultTasks}
+                        onRefreshVault={adapter.listVaultFiles ? refreshVaultSnapshot : undefined}
+                        onOpenVaultFile={adapter.openVaultFile ? handleOpenVaultFile : undefined}
+                        onCreateVaultNote={
+                          adapter.createAndOpenVaultNote ? handleCreateVaultNote : undefined
+                        }
+                        onToggleVaultTask={adapter.toggleVaultTask ? handleToggleVaultTask : undefined}
+                        onTogglePinNote={togglePinNote}
+                        onAddHabit={addHabit}
+                        onToggleHabitDate={toggleHabitDate}
+                        onDeleteHabit={deleteHabit}
+                        onSearchVaultNotes={adapter.searchVaultNotes}
+                        onSaveOracleReplyToNote={
+                          adapter.createAndOpenVaultNote ? handleSaveOracleReplyToNote : undefined
+                        }
                         homeBlocks={state.homeBlocks}
                         onUpdateHomeBlocks={updateHomeBlocks}
                         onResetHomeBlocks={resetHomeBlocks}
@@ -743,6 +983,21 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         onUpdateMemo={updateMemo}
                         onDeleteMemo={deleteMemo}
                         onSyncFromVault={adapter.readMonthlyVolumeMd ? syncMemoFromVault : undefined}
+                        onOpenVolumeInVault={
+                          adapter.openVaultFile ? handleOpenVolumeInVault : undefined
+                        }
+                        onPromoteToTodo={(text) => {
+                          addTodo(text);
+                          showToast('✓ 已转为今日待办');
+                        }}
+                        onPromoteToCard={(memo) => {
+                          addReviewCard(
+                            `回顾 #${memo.tags[0] || '日记'}（${memo.createdAt.slice(0, 10)}）`,
+                            memo.content,
+                            memo.tags[0] || '日记摘录'
+                          );
+                          setActiveModule('review');
+                        }}
                       />
                     )}
 
@@ -756,6 +1011,9 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         onAddShelfItem={addShelfItem}
                         onUpdateShelfItem={updateShelfItem}
                         onDeleteShelfItem={deleteShelfItem}
+                        onOpenShelfNote={
+                          adapter.saveShelfMarkdownNote ? handleOpenShelfNote : undefined
+                        }
                       />
                     )}
 
@@ -771,6 +1029,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         onUpdateFeedFetched={updateFeedFetched}
                         onDeleteFeed={deleteFeed}
                         onConvertToCard={convertClipToCard}
+                        onOpenVaultFile={adapter.openVaultFile ? handleOpenVaultFile : undefined}
                       />
                     )}
 
@@ -781,6 +1040,10 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         onUpdateCard={updateReviewCard}
                         onAddCard={addReviewCard}
                         onDeleteCard={deleteReviewCard}
+                        onScanVaultCards={
+                          adapter.scanVaultFlashcards ? handleScanVaultFlashcards : undefined
+                        }
+                        onOpenVaultFile={adapter.openVaultFile ? handleOpenVaultFile : undefined}
                       />
                     )}
 
@@ -804,6 +1067,11 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         messages={oracleMessages}
                         setMessages={setOracleMessages}
                         onClearMessages={clearOracleMessages}
+                        onSearchVaultNotes={adapter.searchVaultNotes}
+                        onOpenVaultFile={adapter.openVaultFile ? handleOpenVaultFile : undefined}
+                        onSaveReplyToNote={
+                          adapter.createAndOpenVaultNote ? handleSaveOracleReplyToNote : undefined
+                        }
                         pinnedOnHome={state.pinOracleToHome}
                         onTogglePinHome={togglePinOracle}
                       />
@@ -813,6 +1081,20 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
               </main>
             </div>
           </div>
+
+          <AsciiStatusBar
+            activeLabel={`${currentNav.idx} ${currentNav.label}`}
+            vaultName={adapter.vaultName}
+            vaultNoteCount={vaultTotalNotes}
+            pendingTodos={pendingTodoCount}
+            dueCards={dueCount}
+            focusSeries={focus7d.minutes}
+            todayFocusMinutes={focus7d.todayMinutes}
+            pomoRunning={pomoRunning}
+            pomoDisplay={`${pomoMin}:${pomoSec}`}
+            onOpenCommand={() => setCmdOpen(true)}
+            onNavigate={setActiveModule}
+          />
 
           <nav className="mo-mobile-bar" aria-label="底部导航">
             {NAV_ITEMS.map((item) => (
@@ -890,13 +1172,16 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                     <input
                       className="mo-input"
                       autoFocus
-                      placeholder="输入命令（/待办 ...、/记 ...）或直接回车记闪念..."
+                      placeholder="输入命令（/待办 ...、/习惯 ...、/新建 ...、/记 ...）或直接回车记闪念..."
                       value={cmdInput}
                       onChange={(e) => setCmdInput(e.target.value)}
                     />
                   </form>
                   <div className="mo-cmd-list">
                     {[
+                      { cmd: '/新建 ', desc: '在 Obsidian 库新建并打开笔记' },
+                      { cmd: '/习惯 ', desc: '新增每日打卡习惯' },
+                      { cmd: '/待办 ', desc: '新增今日快捷待办' },
                       { cmd: '/黑', desc: '切换至纯黑主题' },
                       { cmd: '/白', desc: '切换至纯白主题' },
                       { cmd: '/番茄', desc: '开始 / 暂停番茄专注' },
@@ -911,7 +1196,13 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         key={item.cmd}
                         type="button"
                         className="mo-cmd-item"
-                        onClick={() => executeCommand(item.cmd)}
+                        onClick={() => {
+                          if (item.cmd.endsWith(' ')) {
+                            setCmdInput(item.cmd);
+                          } else {
+                            executeCommand(item.cmd);
+                          }
+                        }}
                       >
                         <strong className="mo-mono">{item.cmd}</strong>
                         <span className="mo-muted">{item.desc}</span>
