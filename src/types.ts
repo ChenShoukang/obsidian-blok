@@ -15,6 +15,8 @@ export type AnimeSceneId = 'girl' | 'shrine' | 'cyber' | 'mecha' | 'custom';
 
 export type AsciiShaderStyle = 'braille' | 'ascii' | 'halftone';
 
+export type AnimeColorTone = 'prism' | 'moon' | 'sakura' | 'mono';
+
 export type PetSpecies = 'cat' | 'shiba' | 'fox' | 'bot';
 
 export type TreeSpecies = 'pine' | 'sakura' | 'ginkgo';

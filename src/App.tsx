@@ -1,6 +1,7 @@
 import { AnimatePresence, domAnimation, LayoutGroup, LazyMotion, m, MotionConfig } from 'motion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimeGalleryModal } from './components/AnimeGalleryModal';
+import { AsciiAmbientBackdrop } from './components/AsciiAmbientBackdrop';
 import { AsciiScrambleText } from './components/AsciiScrambleText';
 import { AsciiStatusBar } from './components/AsciiStatusBar';
 import { FloatingPet } from './components/FloatingPet';
@@ -20,6 +21,7 @@ import {
   StorageAdapter,
 } from './storage/vaultAdapter';
 import {
+  AnimeColorTone,
   AnimeSceneId,
   AsciiShaderStyle,
   ByokConfig,
@@ -46,14 +48,14 @@ import { isCardDue } from './utils/fsrs';
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
-const NAV_ITEMS: { id: ModuleId; idx: string; label: string; jp: string }[] = [
-  { id: 'overview', idx: '01', label: '主页', jp: 'HOME' },
-  { id: 'stream', idx: '02', label: '笔记', jp: 'LOG' },
-  { id: 'shelf', idx: '03', label: '影音', jp: 'SHELF' },
-  { id: 'clips', idx: '04', label: '阅读', jp: 'FEED' },
-  { id: 'review', idx: '05', label: '复习', jp: 'SRS' },
-  { id: 'vault', idx: '06', label: '密码本', jp: 'VAULT' },
-  { id: 'oracle', idx: '07', label: '助手', jp: 'AI' },
+const NAV_ITEMS: { id: ModuleId; idx: string; label: string; en: string }[] = [
+  { id: 'overview', idx: '01', label: '主页', en: 'HOME' },
+  { id: 'stream', idx: '02', label: '笔记', en: 'NOTES' },
+  { id: 'shelf', idx: '03', label: '影音', en: 'SHELF' },
+  { id: 'clips', idx: '04', label: '阅读', en: 'READ' },
+  { id: 'review', idx: '05', label: '复习', en: 'REVIEW' },
+  { id: 'vault', idx: '06', label: '密码本', en: 'VAULT' },
+  { id: 'oracle', idx: '07', label: '助手', en: 'AI' },
 ];
 
 const THEME_TABS: { id: ThemeId; label: string }[] = [
@@ -211,6 +213,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const toggleScreentone = () => setState((s) => ({ ...s, screentone: !s.screentone }));
   const setAnimeScene = (animeScene: AnimeSceneId) => setState((s) => ({ ...s, animeScene }));
   const setAsciiShader = (asciiShader: AsciiShaderStyle) => setState((s) => ({ ...s, asciiShader }));
+  const setAnimeTone = (animeTone: AnimeColorTone) => setState((s) => ({ ...s, animeTone }));
   const setCustomAnimeArt = (customAnimeArt: string) =>
     setState((s) => ({ ...s, customAnimeArt, animeScene: 'custom', companionMode: 'anime' }));
 
@@ -772,16 +775,6 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const pomoRatio = 1 - pomoLeft / Math.max(1, pomoDuration);
   const pomoAsciiBar = renderAsciiBar(pomoRatio, 16, 'block');
 
-  // Reactive ACG / Manga companion mood indicator in sidebar
-  const currentHour = new Date().getHours();
-  const sidebarMood = pomoRunning
-    ? { face: '( •̀ ω •́ )✧', status: '集中モード' }
-    : todos.length > 0 && todos.every((t) => t.done)
-      ? { face: '(*ˊᵕˋ*)', status: '任務完了' }
-      : currentHour >= 22 || currentHour < 5
-        ? { face: '( ˘ω˘ )', status: '深夜の書斎' }
-        : { face: '( ˘ ᴗ ˘ )', status: '待機中' };
-
   return (
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
@@ -791,6 +784,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
           data-crt={crt ? 'true' : 'false'}
           data-tone={state.screentone ? 'true' : 'false'}
         >
+          <AsciiAmbientBackdrop theme={theme} enabled={state.screentone} />
           <div className="mo-shell">
             <aside className="mo-sidebar">
               <div>
@@ -830,14 +824,14 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                             />
                           )}
                           <span className="mo-nav-left">
-                            <span className="mo-nav-idx">{isActive ? '◈' : item.idx}</span>
+                            <span className="mo-nav-idx">{item.idx}</span>
                             <span>{item.label}</span>
                           </span>
                           <span className="mo-nav-right">
                             {badge ? (
                               <span className="mo-nav-badge">{badge}</span>
                             ) : (
-                              <span className="mo-nav-jp mo-mono">{item.jp}</span>
+                              <span className="mo-nav-jp mo-mono">{item.en}</span>
                             )}
                           </span>
                         </button>
@@ -848,16 +842,6 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
               </div>
 
               <div className="mo-sidebar-footer">
-                <button
-                  type="button"
-                  className="mo-kaomoji-bar mo-mono"
-                  onClick={() => setGalleryOpen(true)}
-                  title="打开二次元 ASCII 艺廊"
-                >
-                  <span className="mo-kaomoji-face">{sidebarMood.face}</span>
-                  <span className="mo-kaomoji-status">{sidebarMood.status}</span>
-                </button>
-
                 <div className="mo-pomo-widget">
                   <div className="mo-pomo-top">
                     <span className="mo-pomo-label mo-mono">FOCUS</span>
@@ -913,7 +897,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
                 <div className="mo-sidebar-meta">
                   <span>{vaultTotalNotes !== null ? `库 ${vaultTotalNotes} 篇` : `${memos.length + shelf.length + clips.length} 归档`}</span>
-                  <span>v2.1</span>
+                  <span>v3.0</span>
                 </div>
               </div>
             </aside>
@@ -921,8 +905,8 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
             <div className="mo-content-col">
               <header className="mo-topbar">
                 <div className="mo-page-title">
-                  <span className="mo-page-idx">[{currentNav.idx}]</span>
-                  <AsciiScrambleText text={currentNav.label} />
+                  <span className="mo-page-idx">{currentNav.idx}</span>
+                  <AsciiScrambleText text={currentNav.label} className="mo-page-serif" />
                 </div>
 
                 <div className="mo-topbar-right">
@@ -973,9 +957,9 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                     type="button"
                     className={`mo-icon-btn ${state.screentone ? 'active' : ''}`}
                     onClick={toggleScreentone}
-                    title="切换漫画网点纸背景纹理"
+                    title="切换全局流动 ASCII 氛围场与漫画网点"
                   >
-                    网点
+                    氛围场
                   </button>
 
                   <button
@@ -997,6 +981,18 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                     exit={{ opacity: 0, y: -5 }}
                     transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                   >
+                    {activeModule !== 'overview' && (
+                      <div className="mo-chapter-head">
+                        <div className="mo-chapter-left">
+                          <span className="mo-chapter-idx mo-mono">{currentNav.idx}</span>
+                          <div>
+                            <h1 className="mo-chapter-title">{currentNav.label}</h1>
+                            <div className="mo-chapter-sub mo-mono">{currentNav.en}</div>
+                          </div>
+                        </div>
+                        <span className="mo-chapter-rule" aria-hidden="true" />
+                      </div>
+                    )}
                     {activeModule === 'overview' && (
                       <OverviewModule
                         theme={theme}
@@ -1034,6 +1030,8 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         setAnimeScene={setAnimeScene}
                         asciiShader={state.asciiShader}
                         setAsciiShader={setAsciiShader}
+                        animeTone={state.animeTone}
+                        setAnimeTone={setAnimeTone}
                         customAnimeArt={state.customAnimeArt}
                         onOpenGallery={() => setGalleryOpen(true)}
                         petSpecies={state.petSpecies}
@@ -1206,9 +1204,11 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
               theme={theme}
               scene={state.animeScene}
               shader={state.asciiShader}
+              tone={state.animeTone}
               customArtUrl={state.customAnimeArt}
               onSelectScene={setAnimeScene}
               onSelectShader={setAsciiShader}
+              onSelectTone={setAnimeTone}
               onUploadCustomArt={setCustomAnimeArt}
               onSaveArtToVault={
                 adapter.createAndOpenVaultNote ? handleSaveAnimeArtToVault : undefined

@@ -16,8 +16,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AsciiBox } from '../components/AsciiBox';
 import { AsciiCompanionCanvas } from '../components/AsciiCompanionCanvas';
 import { AsciiEmptyState } from '../components/AsciiEmptyState';
+import { PanoramicHeroMasthead } from '../components/PanoramicHeroMasthead';
 import { SortableBentoItem } from '../components/SortableBentoItem';
 import {
+  AnimeColorTone,
   AnimeSceneId,
   AsciiShaderStyle,
   BentoSpan,
@@ -48,13 +50,11 @@ import {
   getLastNDates,
   HEAT_GLYPHS,
   renderAsciiBar,
-  renderBigClockLines,
   renderSparkline,
 } from '../utils/asciiArt';
 import {
   buildLast7DaysFocusSeries,
   buildRealHeatmap,
-  getIsoWeekAndYearProgress,
   toLocalIsoDate,
 } from '../utils/dateMetrics';
 import { isCardDue } from '../utils/fsrs';
@@ -92,6 +92,8 @@ interface OverviewModuleProps {
   setAnimeScene: (s: AnimeSceneId) => void;
   asciiShader: AsciiShaderStyle;
   setAsciiShader: (st: AsciiShaderStyle) => void;
+  animeTone: AnimeColorTone;
+  setAnimeTone: (t: AnimeColorTone) => void;
   customAnimeArt: string;
   onOpenGallery: () => void;
   petSpecies: PetSpecies;
@@ -119,8 +121,6 @@ interface OverviewModuleProps {
   onClearOracleMessages: () => void;
 }
 
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
 const CAT_CN: Record<MediaCategory, string> = {
   book: '读书',
   cinema: '观影',
@@ -135,8 +135,8 @@ const COMPANION_TABS: { id: CompanionMode; label: string }[] = [
 ];
 
 const BLOCK_LABELS: Record<HomeBlockId, string> = {
-  clock: '时钟速记',
-  companion: '宠物与种树',
+  clock: '全景艺廊与时钟',
+  companion: '独立伴侣画布',
   stats: '数据概览',
   'vault-files': '库内文档',
   todos: '待办与任务',
@@ -188,6 +188,8 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   setAnimeScene,
   asciiShader,
   setAsciiShader,
+  animeTone,
+  setAnimeTone,
   customAnimeArt,
   onOpenGallery,
   petSpecies,
@@ -213,7 +215,6 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   onClearOracleMessages,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
-  const [quickText, setQuickText] = useState('');
   const [todoDraft, setTodoDraft] = useState('');
   const [todoTab, setTodoTab] = useState<'local' | 'vault'>('local');
   const [habitDraft, setHabitDraft] = useState('');
@@ -244,7 +245,6 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   const last7Dates = useMemo(() => getLastNDates(7, now), [now.toDateString()]);
   const todayIso = useMemo(() => toLocalIsoDate(now), [now.toDateString()]);
 
-  const { isoWeek, yearPct } = useMemo(() => getIsoWeekAndYearProgress(now), [now]);
   const weeks = useMemo(() => {
     const cols: typeof heatmap[] = [];
     for (let i = 0; i < heatmap.length; i += 7) {
@@ -306,13 +306,6 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
     );
   };
 
-  const handleQuickSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quickText.trim()) return;
-    onQuickMemo(quickText.trim());
-    setQuickText('');
-  };
-
   const handleTodoSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!todoDraft.trim()) return;
@@ -335,57 +328,34 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
     setShowNewNote(false);
   };
 
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-  const bigClock = useMemo(() => renderBigClockLines(`${hh}:${mm}`), [hh, mm]);
-  const yearBar = renderAsciiBar(yearPct / 100, 18, 'block');
-  const secBar = renderAsciiBar(now.getSeconds() / 59, 18, 'thin');
-
   const renderBlockBody = (block: HomeBlockConfig) => {
     switch (block.id) {
       case 'clock':
         return (
-          <div className="mo-clock-block">
-            <span className="mo-corner mo-corner-tl" aria-hidden="true">┌</span>
-            <span className="mo-corner mo-corner-tr" aria-hidden="true">┐</span>
-            <span className="mo-corner mo-corner-bl" aria-hidden="true">└</span>
-            <span className="mo-corner mo-corner-br" aria-hidden="true">┘</span>
-            <div>
-              <div className="mo-hero-eyebrow" style={{ justifyContent: 'space-between', width: '100%' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                  <span className="mo-live-dot" />
-                  <span>
-                    {todayIso} · {WEEKDAYS[now.getDay()]} · W{String(isoWeek).padStart(2, '0')}
-                  </span>
-                </span>
-                <span className="mo-mono">:{ss}</span>
-              </div>
-
-              <pre className="mo-ascii-clock-pre" aria-label={`${hh}:${mm}:${ss}`}>
-                {bigClock.join('\n')}
-              </pre>
-
-              <div className="mo-ascii-meter-line" style={{ marginTop: 10 }}>
-                <span>
-                  YR <span className="mo-ascii-meter-bar">[{yearBar}]</span> {yearPct}%
-                </span>
-                <span className="mo-muted">{secBar}</span>
-              </div>
-            </div>
-
-            <form onSubmit={handleQuickSubmit} style={{ display: 'flex', gap: 8 }}>
-              <input
-                className="mo-input"
-                placeholder="> 随手记一条笔记，支持 #标签..."
-                value={quickText}
-                onChange={(e) => setQuickText(e.target.value)}
-              />
-              <button type="submit" className="mo-btn mo-btn-primary">
-                记录
-              </button>
-            </form>
-          </div>
+          <PanoramicHeroMasthead
+            theme={theme}
+            now={now}
+            companionMode={companionMode}
+            setCompanionMode={setCompanionMode}
+            animeScene={animeScene}
+            setAnimeScene={setAnimeScene}
+            asciiShader={asciiShader}
+            setAsciiShader={setAsciiShader}
+            animeTone={animeTone}
+            setAnimeTone={setAnimeTone}
+            customAnimeArt={customAnimeArt}
+            onOpenGallery={onOpenGallery}
+            petSpecies={petSpecies}
+            setPetSpecies={setPetSpecies}
+            treeSpecies={treeSpecies}
+            setTreeSpecies={setTreeSpecies}
+            floatingPet={floatingPet}
+            onToggleFloatingPet={onToggleFloatingPet}
+            growthPoints={growthPoints}
+            onGrow={onGrow}
+            onResetGrowth={onResetGrowth}
+            onQuickMemo={onQuickMemo}
+          />
         );
 
       case 'companion':
@@ -427,6 +397,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
               growthPoints={growthPoints}
               animeScene={animeScene}
               asciiShader={asciiShader}
+              animeTone={animeTone}
               customAnimeArt={customAnimeArt}
               onSelectAnimeScene={setAnimeScene}
               onSelectAsciiShader={setAsciiShader}
@@ -496,7 +467,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="库内文档"
-            code="VAULT·書庫"
+            code="VAULT"
             glyph="▤"
             rightSlot={
               <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -618,7 +589,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="待办与任务"
-            code="TASKS·任務"
+            code="TASKS"
             glyph="☑"
             rightSlot={
               <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -740,7 +711,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="习惯打卡"
-            code="HABITS·習慣"
+            code="HABITS"
             glyph="▲"
             rightSlot={
               <span className="mo-mono mo-muted" style={{ fontSize: 11 }}>
@@ -836,7 +807,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="活跃矩阵"
-            code="MATRIX·記録"
+            code="52W"
             glyph="▦"
             rightSlot={
               <span className="mo-muted mo-mono" style={{ fontSize: 11 }}>

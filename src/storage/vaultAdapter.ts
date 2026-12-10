@@ -7,6 +7,7 @@ import {
   SEED_TODOS,
 } from '../data/seedData';
 import {
+  AnimeColorTone,
   AnimeSceneId,
   AsciiShaderStyle,
   ByokConfig,
@@ -32,14 +33,14 @@ import {
 import { EncryptedVaultBlob } from '../utils/cryptoVault';
 
 export const DEFAULT_HOME_BLOCKS: HomeBlockConfig[] = [
-  { id: 'clock', span: 6, visible: true },
-  { id: 'companion', span: 6, visible: true },
+  { id: 'clock', span: 12, visible: true },
   { id: 'stats', span: 12, visible: true },
   { id: 'vault-files', span: 6, visible: true },
   { id: 'todos', span: 6, visible: true },
   { id: 'habits', span: 6, visible: true },
   { id: 'recent-memos', span: 6, visible: true },
   { id: 'heatmap', span: 12, visible: true },
+  { id: 'companion', span: 6, visible: false },
   { id: 'recent-shelf', span: 6, visible: false },
   { id: 'oracle', span: 12, visible: true },
 ];
@@ -55,6 +56,7 @@ export const INITIAL_ORACLE_MESSAGES: OracleMessage[] = [
 ];
 
 export interface PersistedState {
+  layoutVersion?: number;
   theme: ThemeId;
   crt: boolean;
   screentone: boolean;
@@ -63,6 +65,7 @@ export interface PersistedState {
   companionMode: CompanionMode;
   animeScene: AnimeSceneId;
   asciiShader: AsciiShaderStyle;
+  animeTone: AnimeColorTone;
   customAnimeArt: string;
   petSpecies: PetSpecies;
   treeSpecies: TreeSpecies;
@@ -86,14 +89,16 @@ export interface PersistedState {
 }
 
 export const DEFAULT_PERSISTED_STATE: PersistedState = {
+  layoutVersion: 3,
   theme: 'void',
   crt: false,
   screentone: true,
   pinOracleToHome: true,
   homeBlocks: DEFAULT_HOME_BLOCKS,
   companionMode: 'anime',
-  animeScene: 'girl',
+  animeScene: 'shrine',
   asciiShader: 'braille',
+  animeTone: 'prism',
   customAnimeArt: '',
   petSpecies: 'cat',
   treeSpecies: 'sakura',
@@ -303,8 +308,12 @@ export function buildReviewCardsMarkdown(cards: ReviewCard[]): string {
 export function mergeWithDefaults(parsed: Partial<PersistedState> | null): PersistedState {
   if (!parsed) return { ...DEFAULT_PERSISTED_STATE };
 
-  // Reconcile homeBlocks so newly added block IDs are never missing
-  const savedBlocks = Array.isArray(parsed.homeBlocks) ? parsed.homeBlocks : DEFAULT_HOME_BLOCKS;
+  // Reconcile homeBlocks; auto-upgrade pre-v3 split clock+companion into unified v3 Panoramic Masthead
+  const isLegacyLayout = !parsed.layoutVersion || parsed.layoutVersion < 3;
+  const savedBlocks =
+    !isLegacyLayout && Array.isArray(parsed.homeBlocks)
+      ? parsed.homeBlocks
+      : DEFAULT_HOME_BLOCKS;
   const knownIds = new Set(savedBlocks.map((b) => b.id));
   const reconciledBlocks = [
     ...savedBlocks,
@@ -314,7 +323,18 @@ export function mergeWithDefaults(parsed: Partial<PersistedState> | null): Persi
   return {
     ...DEFAULT_PERSISTED_STATE,
     ...parsed,
+    layoutVersion: 3,
     theme: parsed.theme === 'paper' ? 'paper' : 'void',
+    companionMode: isLegacyLayout ? 'anime' : parsed.companionMode || 'anime',
+    animeScene: isLegacyLayout ? 'shrine' : parsed.animeScene || 'shrine',
+    asciiShader:
+      !parsed.asciiShader || (parsed.asciiShader as string) === 'ink'
+        ? 'braille'
+        : parsed.asciiShader,
+    animeTone:
+      !parsed.animeTone || (parsed.animeTone as string) === 'violet'
+        ? 'prism'
+        : parsed.animeTone,
     homeBlocks: reconciledBlocks,
     habits: Array.isArray(parsed.habits) ? parsed.habits : [],
     focusLogs: Array.isArray(parsed.focusLogs) ? parsed.focusLogs : [],

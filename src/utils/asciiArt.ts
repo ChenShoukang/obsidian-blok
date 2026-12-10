@@ -101,18 +101,18 @@ export function getLastNDates(n: number, referenceDate: Date = new Date()): stri
   return out;
 }
 
-// Curated monochrome ACG / Manga / YoRHa ASCII art illustrations for empty states
+// Curated clean monochrome ASCII art illustrations for empty states
 export const ASCII_EMPTY_ART = {
   notes: [
     '       ✦   /\\_/\\   ✧',
     '  ┌───────( ˘ω˘ )──────┐',
-    '  │  記録 // LOGBOOK   │',
+    '  │  NOTES             │',
     '  │  ▒▒  ░░░░░░░░░░ ✎  │',
     '  └────────────────────┘',
   ].join('\n'),
   shelf: [
     '  ┌──────────────────────┐',
-    '  │ ◉  VHS · 映像書庫  ◉ │',
+    '  │ ◉   SHELF ARCHIVE  ◉ │',
     '  │ [ ░░░ ]══════[ ▓▓▓ ] │',
     '  │  ✦  BOOK / FILM / GM │',
     '  └──────────────────────┘',
@@ -121,33 +121,33 @@ export const ASCII_EMPTY_ART = {
     '      ☾     ╭─╮   (( ◈ ))',
     '     ✧     ╭╯ ╰╮    │',
     '  ┌────────┴───┴────┴────┐',
-    '  │ 受信 // RSS · CLIPPER│',
+    '  │  RSS / WEB CLIPPER   │',
     '  └──────────────────────┘',
   ].join('\n'),
   review: [
     '      ✦  ┌───────────────┐',
     '       ┌─┴─────────────┐ │',
     '       │ ◈ Q :: A      ├─┘',
-    '       │ 記憶 // FSRS  │',
+    '       │   FSRS-4.5    │',
     '       └───────────────┘',
   ].join('\n'),
   habits: [
     '  ┌──────────────────────┐',
-    '  │ 習慣 // DAILY STREAK │',
+    '  │  DAILY HABITS        │',
     '  │ [×] [×] [·] [×]  ▲   │',
     '  │ ▁ ▃ ▅ ▇ █ ▆ ▄  ✦     │',
     '  └──────────────────────┘',
   ].join('\n'),
   vaultFiles: [
-    '  ┌─ 書庫 // VAULT ──────┐',
-    '  │ ├─ ◈ 日記卷.md       │',
-    '  │ └─ ◇ 思考録.md       │',
+    '  ┌─ VAULT/ ─────────────┐',
+    '  │ ├─ ◈ 日记卷.md       │',
+    '  │ └─ ◇ 笔记.md         │',
     '  └──────────────────────┘',
   ].join('\n'),
   todos: [
-    '  ┌─ 任務 // MISSION ────┐',
+    '  ┌─ TASKS ──────────────┐',
     '  │ [ ] ───────────────  │',
-    '  │ [×] ─────────  CLEAR │',
+    '  │ [×] ─────────  DONE  │',
     '  └──────────────────────┘',
   ].join('\n'),
 } as const;

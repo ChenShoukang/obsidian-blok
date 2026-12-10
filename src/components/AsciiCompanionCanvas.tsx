@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AnimeColorTone,
   AnimeSceneId,
   AsciiShaderStyle,
   CompanionMode,
@@ -20,6 +21,7 @@ interface AsciiCompanionCanvasProps {
   growthPoints: number;
   animeScene: AnimeSceneId;
   asciiShader: AsciiShaderStyle;
+  animeTone?: AnimeColorTone;
   customAnimeArt: string;
   onSelectAnimeScene: (s: AnimeSceneId) => void;
   onSelectAsciiShader: (st: AsciiShaderStyle) => void;
@@ -109,6 +111,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
   growthPoints,
   animeScene,
   asciiShader,
+  animeTone = 'prism',
   customAnimeArt,
   onSelectAnimeScene,
   onSelectAsciiShader,
@@ -268,7 +271,9 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
           t,
           pointerRef.current.x,
           pointerRef.current.y,
-          customAnimeImgRef.current
+          customAnimeImgRef.current,
+          false,
+          animeTone
         );
       } else if (mode === 'waves') {
         render3DTorus(
@@ -334,7 +339,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [mode, theme, growthPoints, animeScene, asciiShader, customAnimeArt, petSpecies, treeSpecies, floatingPet]);
+  }, [mode, theme, growthPoints, animeScene, asciiShader, animeTone, customAnimeArt, petSpecies, treeSpecies, floatingPet]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();

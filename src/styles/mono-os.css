@@ -25,15 +25,15 @@
 .mono-os-root {
   /* Theme 1: 黑 (Pure Noir Monochrome) */
   --mo-bg: #070707;
-  --mo-sidebar-bg: #0b0b0b;
-  --mo-surface: #111111;
-  --mo-surface-hover: #181818;
-  --mo-surface-elevated: #151515;
-  --mo-border: rgba(255, 255, 255, 0.085);
-  --mo-border-strong: rgba(255, 255, 255, 0.2);
+  --mo-sidebar-bg: rgba(10, 10, 10, 0.94);
+  --mo-surface: rgba(15, 15, 15, 0.88);
+  --mo-surface-hover: rgba(24, 24, 24, 0.94);
+  --mo-surface-elevated: rgba(20, 20, 20, 0.95);
+  --mo-border: rgba(255, 255, 255, 0.09);
+  --mo-border-strong: rgba(255, 255, 255, 0.22);
   --mo-fg: #f5f5f5;
-  --mo-fg-soft: #a0a0a0;
-  --mo-muted: #5c5c5c;
+  --mo-fg-soft: #b2b2b2;
+  --mo-muted: #7c7c7c;
   --mo-accent: #ffffff;
   --mo-accent-fg: #070707;
   --mo-accent-soft: rgba(255, 255, 255, 0.1);
@@ -51,6 +51,7 @@
   --mo-radius-sm: 2px;
   --mo-shadow: none;
   --mo-font-sans: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --mo-font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', 'Source Han Serif SC', Georgia, serif;
   --mo-font-mono: 'JetBrains Mono', 'Maple Mono NF CN', 'Cascadia Mono', ui-monospace, monospace;
 
   position: relative;
@@ -69,18 +70,18 @@
   user-select: none;
 }
 
-/* Theme 2: 白 (Pure Chalk / Swiss Archival Print) */
+/* Theme 2: 白 (Pure Chalk / Japanese Archival Manga Paper) */
 .mono-os-root[data-theme='paper'] {
   --mo-bg: #f5f5f5;
-  --mo-sidebar-bg: #eeeeee;
-  --mo-surface: #ffffff;
-  --mo-surface-hover: #f9f9f9;
-  --mo-surface-elevated: #ffffff;
+  --mo-sidebar-bg: rgba(238, 238, 238, 0.94);
+  --mo-surface: rgba(255, 255, 255, 0.88);
+  --mo-surface-hover: rgba(248, 248, 248, 0.96);
+  --mo-surface-elevated: rgba(255, 255, 255, 0.96);
   --mo-border: rgba(0, 0, 0, 0.08);
   --mo-border-strong: rgba(0, 0, 0, 0.19);
   --mo-fg: #0a0a0a;
-  --mo-fg-soft: #525252;
-  --mo-muted: #8a8a8a;
+  --mo-fg-soft: #484848;
+  --mo-muted: #6e6e6e;
   --mo-accent: #0a0a0a;
   --mo-accent-fg: #ffffff;
   --mo-accent-soft: rgba(0, 0, 0, 0.075);
@@ -160,7 +161,19 @@
 /* ============================================================================
    Main Shell: Sleek Left Sidebar + Right Content Column
    ============================================================================ */
+/* Full-Viewport Whisper-Quiet Generative ASCII Atmospheric Backdrop */
+.mo-ambient-ascii-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .mo-shell {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1950,5 +1963,317 @@
   white-space: pre;
   display: flex;
   justify-content: center;
+}
+
+/* ============================================================================
+   v3.0 Japanese Anime Editorial × Living Panoramic ASCII Architecture
+   ============================================================================ */
+.mo-nav-kanji {
+  font-family: var(--mo-font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  width: 18px;
+  color: var(--mo-muted);
+}
+
+.mo-nav-item.active .mo-nav-kanji {
+  color: var(--mo-primary-fg);
+}
+
+.mo-page-kanji {
+  font-family: var(--mo-font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mo-muted);
+}
+
+.mo-page-serif {
+  font-family: var(--mo-font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.mo-page-sub {
+  font-size: 11px;
+  color: var(--mo-muted);
+  letter-spacing: 0.06em;
+}
+
+/* Sub-module Japanese Editorial Manga Chapter Masthead */
+.mo-chapter-head {
+  max-width: 1080px;
+  margin: 0 auto 20px;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--mo-border-strong);
+}
+
+.mo-chapter-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mo-chapter-idx {
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--mo-fg);
+  padding-right: 14px;
+  border-right: 1px solid var(--mo-border-strong);
+}
+
+.mo-chapter-title {
+  margin: 0;
+  font-family: var(--mo-font-serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  color: var(--mo-fg);
+}
+
+.mo-chapter-sub {
+  font-size: 10.5px;
+  color: var(--mo-muted);
+  letter-spacing: 0.1em;
+  margin-top: 3px;
+}
+
+.mo-chapter-rule {
+  flex: 1;
+  height: 1px;
+  margin-bottom: 8px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--mo-border-strong) 0px,
+    var(--mo-border-strong) 3px,
+    transparent 3px,
+    transparent 8px
+  );
+  opacity: 0.6;
+}
+
+/* Unified Full-Width Panoramic Cinema Hero Masthead */
+.mo-masthead {
+  position: relative;
+  width: 100%;
+  min-height: 286px;
+  border: 1px solid var(--mo-border-strong);
+  border-left: 2px solid var(--mo-fg);
+  border-radius: var(--mo-radius);
+  background: var(--mo-bg);
+  overflow: visible;
+}
+
+.mo-masthead-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mo-masthead-grid {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  min-height: 286px;
+  padding: 24px 28px 44px 18px;
+  gap: 20px;
+}
+
+.mo-masthead-spine {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--mo-font-serif);
+  font-size: 11.5px;
+  letter-spacing: 0.28em;
+  color: var(--mo-muted);
+  padding-right: 14px;
+  border-right: 1px dashed var(--mo-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.mo-masthead-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  max-width: 470px;
+  width: 100%;
+  gap: 10px;
+}
+
+.mo-masthead-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--mo-fg-soft);
+}
+
+.mo-masthead-divider {
+  color: var(--mo-muted);
+}
+
+.mo-masthead-time-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 2px 0;
+}
+
+.mo-masthead-time {
+  font-family: var(--mo-font-serif);
+  font-size: 62px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--mo-fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.mo-masthead-colon {
+  opacity: 0.5;
+  margin: 0 2px;
+}
+
+.mo-masthead-sec {
+  font-size: 14px;
+  color: var(--mo-muted);
+  letter-spacing: 0.08em;
+}
+
+.mo-masthead-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--mo-muted);
+}
+
+.mo-masthead-bar {
+  color: var(--mo-fg);
+  letter-spacing: -0.02em;
+}
+
+.mo-masthead-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--mo-border-strong);
+  margin-top: 8px;
+  transition: border-color 120ms ease;
+}
+
+.mo-masthead-form:focus-within {
+  border-bottom-color: var(--mo-fg);
+}
+
+.mo-masthead-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--mo-fg);
+  font-family: var(--mo-font-sans);
+  font-size: 13px;
+  padding: 4px 0;
+  outline: none;
+  user-select: text;
+}
+
+.mo-masthead-input::placeholder {
+  color: var(--mo-muted);
+}
+
+.mo-masthead-submit {
+  appearance: none;
+  border: 1px solid var(--mo-border-strong);
+  background: var(--mo-primary-bg);
+  color: var(--mo-primary-fg);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mo-masthead-submit:hover {
+  opacity: 0.88;
+}
+
+.mo-masthead-interactive {
+  position: relative;
+  z-index: 2;
+  height: 286px;
+  overflow: hidden;
+}
+
+.mo-masthead-rail {
+  position: absolute;
+  right: 16px;
+  bottom: 10px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px;
+  background: var(--mo-bg);
+  border: 1px solid var(--mo-border-strong);
+  font-size: 10.5px;
+  color: var(--mo-muted);
+}
+
+.mo-rail-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--mo-fg-soft);
+  font-family: var(--mo-font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  padding: 1px 3px;
+}
+
+.mo-rail-btn:hover,
+.mo-rail-btn.active {
+  color: var(--mo-fg);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.mo-rail-sep {
+  opacity: 0.4;
+}
+
+@media (max-width: 920px) {
+  .mo-masthead-spine {
+    display: none;
+  }
+
+  .mo-masthead-time {
+    font-size: 46px;
+  }
+
+  .mo-masthead-rail {
+    position: static;
+    margin: 0 14px 12px;
+    flex-wrap: wrap;
+  }
 }
 

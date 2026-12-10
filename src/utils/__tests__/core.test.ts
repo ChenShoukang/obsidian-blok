@@ -253,6 +253,6 @@ describe('v2.0 Vault Parsers, Web Clipper & ASCII Primitives', () => {
     expect(brailleDark).toEqual(['⠀⠀⠀⠀', '⠀⠀⠀⠀']);
 
     const asciiBright = luminanceToAsciiLines(allBright, srcW, srcH, cols, rows);
-    expect(asciiBright).toEqual(['████', '████']);
+    expect(asciiBright).toEqual(['@@@@', '@@@@']);
   });
 });

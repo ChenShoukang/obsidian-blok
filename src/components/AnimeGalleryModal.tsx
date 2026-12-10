@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimeSceneId, AsciiShaderStyle, ThemeId } from '../types';
+import { AnimeColorTone, AnimeSceneId, AsciiShaderStyle, ThemeId } from '../types';
 import {
   ANIME_SCENE_LIST,
+  ANIME_TONE_LIST,
   exportAnimeSceneAsText,
   renderAnimeFrameToCanvas,
   SHADER_STYLE_LIST,
@@ -11,9 +12,11 @@ interface AnimeGalleryModalProps {
   theme: ThemeId;
   scene: AnimeSceneId;
   shader: AsciiShaderStyle;
+  tone: AnimeColorTone;
   customArtUrl: string;
   onSelectScene: (s: AnimeSceneId) => void;
   onSelectShader: (st: AsciiShaderStyle) => void;
+  onSelectTone: (t: AnimeColorTone) => void;
   onUploadCustomArt: (dataUrl: string) => void;
   onSaveArtToVault?: (title: string, asciiText: string) => Promise<void>;
   onClose: () => void;
@@ -55,9 +58,11 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
   theme,
   scene,
   shader,
+  tone,
   customArtUrl,
   onSelectScene,
   onSelectShader,
+  onSelectTone,
   onUploadCustomArt,
   onSaveArtToVault,
   onClose,
@@ -111,14 +116,16 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
           now * 0.001,
           pointerRef.current.x,
           pointerRef.current.y,
-          customImgRef.current
+          customImgRef.current,
+          false,
+          tone
         );
       }
       raf = window.requestAnimationFrame(loop);
     };
     raf = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(raf);
-  }, [scene, shader, theme, customArtUrl]);
+  }, [scene, shader, tone, theme, customArtUrl]);
 
   const generateTextSnapshot = () => {
     const txt = exportAnimeSceneAsText(scene, shader, customImgRef.current, 56, 22);
@@ -137,7 +144,7 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
     if (!onSaveArtToVault) return;
     const txt = generateTextSnapshot();
     const meta = ANIME_SCENE_LIST.find((s) => s.id === scene);
-    const title = meta ? `${meta.label} ${meta.jp}` : '自定义二次元字符画';
+    const title = meta ? `${meta.label} ${meta.code}` : '自定义字符画';
     await onSaveArtToVault(title, txt);
   };
 
@@ -162,12 +169,12 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
           <div className="mo-box-title">
             <span className="mo-box-glyph">◈</span>
             <span className="mo-box-code mo-mono">GALLERY</span>
-            <span>二次元 ASCII 艺廊</span>
+            <span>ASCII 艺廊</span>
           </div>
           <span className="mo-box-rule" aria-hidden="true" />
           <div style={{ display: 'flex', gap: 6 }}>
             <label className="mo-btn mo-btn-sm" style={{ cursor: 'pointer' }}>
-              上传二次元图
+              上传图片
               <input
                 type="file"
                 accept="image/*"
@@ -191,7 +198,7 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
                   className={`mo-tag ${scene === s.id ? 'active' : ''}`}
                   onClick={() => onSelectScene(s.id)}
                 >
-                  {s.jp} · {s.label}
+                  {s.code} · {s.label}
                 </button>
               ))}
               {customArtUrl && (
@@ -205,7 +212,7 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
               )}
             </div>
 
-            <div style={{ display: 'flex', gap: 4 }}>
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               {SHADER_STYLE_LIST.map((st) => (
                 <button
                   key={st.id}
@@ -214,6 +221,16 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
                   onClick={() => onSelectShader(st.id)}
                 >
                   {st.label}
+                </button>
+              ))}
+              {ANIME_TONE_LIST.map((tn) => (
+                <button
+                  key={tn.id}
+                  type="button"
+                  className={`mo-tag ${tone === tn.id ? 'active' : ''}`}
+                  onClick={() => onSelectTone(tn.id)}
+                >
+                  {tn.label}
                 </button>
               ))}
             </div>
@@ -245,7 +262,7 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
             }}
           >
             <span className="mo-mono mo-muted" style={{ fontSize: 11.5 }}>
-              {activeMeta ? activeMeta.quote : '「カスタム画像 · リアルタイム変換中」'}
+              {activeMeta ? `${activeMeta.code} · ${activeMeta.label}` : '自定义图片实时转换'}
             </span>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button
