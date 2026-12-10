@@ -7,6 +7,8 @@ import {
   SEED_TODOS,
 } from '../data/seedData';
 import {
+  AnimeSceneId,
+  AsciiShaderStyle,
   ByokConfig,
   ClipItem,
   CompanionMode,
@@ -55,9 +57,13 @@ export const INITIAL_ORACLE_MESSAGES: OracleMessage[] = [
 export interface PersistedState {
   theme: ThemeId;
   crt: boolean;
+  screentone: boolean;
   pinOracleToHome: boolean;
   homeBlocks: HomeBlockConfig[];
   companionMode: CompanionMode;
+  animeScene: AnimeSceneId;
+  asciiShader: AsciiShaderStyle;
+  customAnimeArt: string;
   petSpecies: PetSpecies;
   treeSpecies: TreeSpecies;
   floatingPet: boolean;
@@ -82,9 +88,13 @@ export interface PersistedState {
 export const DEFAULT_PERSISTED_STATE: PersistedState = {
   theme: 'void',
   crt: false,
+  screentone: true,
   pinOracleToHome: true,
   homeBlocks: DEFAULT_HOME_BLOCKS,
-  companionMode: 'cat',
+  companionMode: 'anime',
+  animeScene: 'girl',
+  asciiShader: 'braille',
+  customAnimeArt: '',
   petSpecies: 'cat',
   treeSpecies: 'sakura',
   floatingPet: false,

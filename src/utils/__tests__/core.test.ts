@@ -9,6 +9,7 @@ import { decryptVaultData, encryptVaultData } from '../cryptoVault';
 import { buildRealHeatmap, getIsoWeekAndYearProgress } from '../dateMetrics';
 import { applyFsrsRating, computeRetrievability, previewFsrsSchedules } from '../fsrs';
 import { computeHabitStreak, renderAsciiBar, renderBigClockLines, renderSparkline } from '../asciiArt';
+import { luminanceToAsciiLines, luminanceToBrailleLines } from '../animeAsciiEngine';
 import {
   extractReadableArticleFromHtml,
   extractVaultFlashcardsFromMarkdown,
@@ -236,5 +237,22 @@ describe('v2.0 Vault Parsers, Web Clipper & ASCII Primitives', () => {
     expect(
       computeHabitStreak(['2026-12-08', '2026-12-09', '2026-12-10'], new Date('2026-12-10T12:00:00'))
     ).toBe(3);
+  });
+
+  it('rasterizes luminance buffers into high-density Unicode Braille and ASCII lines', () => {
+    const cols = 4;
+    const rows = 2;
+    const srcW = cols * 2;
+    const srcH = rows * 4;
+    const allBright = new Uint8Array(srcW * srcH).fill(255);
+    const allDark = new Uint8Array(srcW * srcH).fill(0);
+
+    const brailleBright = luminanceToBrailleLines(allBright, srcW, srcH, cols, rows, false);
+    const brailleDark = luminanceToBrailleLines(allDark, srcW, srcH, cols, rows, false);
+    expect(brailleBright).toEqual(['⣿⣿⣿⣿', '⣿⣿⣿⣿']);
+    expect(brailleDark).toEqual(['⠀⠀⠀⠀', '⠀⠀⠀⠀']);
+
+    const asciiBright = luminanceToAsciiLines(allBright, srcW, srcH, cols, rows);
+    expect(asciiBright).toEqual(['████', '████']);
   });
 });

@@ -4,7 +4,7 @@ blok 是一款运行在 **Obsidian** 内的极简黑白个人生活与知识工�
 
 [安装与同步](./getting-started/install.md) · [快速上手](./getting-started/quick-start.md) · [主页积木](./modules/home.md) · [快捷键](./reference/shortcuts.md) · [常见问题](./reference/faq.md)
 
-本手册适用于 **v2.0.0**（深度联动 Obsidian 库文档 / 任务 / 闪卡、统一现代黑白 ASCII 视觉体系，默认空状态启动，支持桌面端与 iPhone / iPad / Android 移动端）。安装包与源码见 [GitHub Releases](https://github.com/ChenShoukang/obsidian-blok/releases)。
+本手册适用于 **v2.1.0**（融合二次元实时盲文/ASCII 艺廊、YoRHa 极简黑白美学与深度 Obsidian 库联动，默认空状态启动，支持桌面端与 iPhone / iPad / Android 移动端）。安装包与源码见 [GitHub Releases](https://github.com/ChenShoukang/obsidian-blok/releases)。
 
 ## 快速上手路线
 

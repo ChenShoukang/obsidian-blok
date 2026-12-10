@@ -1,11 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CompanionMode, PetSpecies, ThemeId, TreeSpecies } from '../types';
+import {
+  AnimeSceneId,
+  AsciiShaderStyle,
+  CompanionMode,
+  PetSpecies,
+  ThemeId,
+  TreeSpecies,
+} from '../types';
+import {
+  ANIME_SCENE_LIST,
+  renderAnimeFrameToCanvas,
+  SHADER_STYLE_LIST,
+} from '../utils/animeAsciiEngine';
 import { buildPetMatrix, drawPetHalfBlocks, getPetColors, PET_LIST, PetPose } from './petSprites';
 
 interface AsciiCompanionCanvasProps {
   mode: CompanionMode;
   theme: ThemeId;
   growthPoints: number;
+  animeScene: AnimeSceneId;
+  asciiShader: AsciiShaderStyle;
+  customAnimeArt: string;
+  onSelectAnimeScene: (s: AnimeSceneId) => void;
+  onSelectAsciiShader: (st: AsciiShaderStyle) => void;
+  onOpenGallery: () => void;
   petSpecies: PetSpecies;
   treeSpecies: TreeSpecies;
   floatingPet: boolean;
@@ -89,6 +107,12 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
   mode,
   theme,
   growthPoints,
+  animeScene,
+  asciiShader,
+  customAnimeArt,
+  onSelectAnimeScene,
+  onSelectAsciiShader,
+  onOpenGallery,
   petSpecies,
   treeSpecies,
   floatingPet,
@@ -99,6 +123,8 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
   onResetGrowth,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const offscreenAnimeRef = useRef<HTMLCanvasElement | null>(null);
+  const customAnimeImgRef = useRef<HTMLImageElement | null>(null);
   const pulseRef = useRef<number>(0);
   const waterAnimRef = useRef<number>(0);
   const smoothGrowthRef = useRef<number>(growthPoints);
@@ -140,6 +166,16 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
 
   const [statusMsg, setStatusMsg] = useState<string>('');
   const stageInfo = getTreeStageInfo(growthPoints);
+
+  useEffect(() => {
+    if (!customAnimeArt) {
+      customAnimeImgRef.current = null;
+      return;
+    }
+    const img = new Image();
+    img.src = customAnimeArt;
+    customAnimeImgRef.current = img;
+  }, [customAnimeArt]);
 
   const spawnBurst = (x: number, y: number, ch: string, color: string, count: number) => {
     for (let i = 0; i < count; i++) {
@@ -217,7 +253,24 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
         tr.velY *= damp;
       }
 
-      if (mode === 'waves') {
+      if (mode === 'anime') {
+        if (!offscreenAnimeRef.current) {
+          offscreenAnimeRef.current = document.createElement('canvas');
+        }
+        renderAnimeFrameToCanvas(
+          ctx,
+          w,
+          h,
+          offscreenAnimeRef.current,
+          animeScene,
+          asciiShader,
+          theme,
+          t,
+          pointerRef.current.x,
+          pointerRef.current.y,
+          customAnimeImgRef.current
+        );
+      } else if (mode === 'waves') {
         render3DTorus(
           ctx,
           w,
@@ -281,7 +334,7 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
 
     animId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(animId);
-  }, [mode, theme, growthPoints, petSpecies, treeSpecies, floatingPet]);
+  }, [mode, theme, growthPoints, animeScene, asciiShader, customAnimeArt, petSpecies, treeSpecies, floatingPet]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -328,6 +381,10 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
       tr.velY = 0;
     } else if (mode === 'bonsai') {
       triggerWater(lx, ly);
+    } else if (mode === 'anime') {
+      spawnBurst(lx, ly, '✦', palette.fg, 6);
+      setStatusMsg('✦ SYNC');
+      window.setTimeout(() => setStatusMsg(''), 900);
     }
   };
 
@@ -430,6 +487,50 @@ export const AsciiCompanionCanvas: React.FC<AsciiCompanionCanvasProps> = ({
         style={{ pointerEvents: 'auto' }}
         onPointerDown={(e) => e.stopPropagation()}
       >
+        {mode === 'anime' && (
+          <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+            {ANIME_SCENE_LIST.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                className={`mo-canvas-chip ${animeScene === sc.id ? 'active' : ''}`}
+                onClick={() => onSelectAnimeScene(sc.id)}
+              >
+                {sc.label}
+              </button>
+            ))}
+            {customAnimeArt && (
+              <button
+                type="button"
+                className={`mo-canvas-chip ${animeScene === 'custom' ? 'active' : ''}`}
+                onClick={() => onSelectAnimeScene('custom')}
+              >
+                我的图
+              </button>
+            )}
+            <button
+              type="button"
+              className="mo-canvas-chip"
+              onClick={() => {
+                const idx = SHADER_STYLE_LIST.findIndex((x) => x.id === asciiShader);
+                const next = SHADER_STYLE_LIST[(idx + 1) % SHADER_STYLE_LIST.length];
+                onSelectAsciiShader(next.id);
+              }}
+              title="切换盲文点阵 / ASCII字符 / 漫画网点"
+            >
+              {SHADER_STYLE_LIST.find((x) => x.id === asciiShader)?.label || '盲文'}
+            </button>
+            <button
+              type="button"
+              className="mo-canvas-chip active"
+              onClick={onOpenGallery}
+              title="打开全屏艺廊：上传自定义二次元图 / 导出纯文本字符画"
+            >
+              艺廊 ↗
+            </button>
+          </div>
+        )}
+
         {mode === 'cat' && (
           <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
             {PET_LIST.map((p) => (

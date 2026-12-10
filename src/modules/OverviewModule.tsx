@@ -18,6 +18,8 @@ import { AsciiCompanionCanvas } from '../components/AsciiCompanionCanvas';
 import { AsciiEmptyState } from '../components/AsciiEmptyState';
 import { SortableBentoItem } from '../components/SortableBentoItem';
 import {
+  AnimeSceneId,
+  AsciiShaderStyle,
   BentoSpan,
   ByokConfig,
   ClipItem,
@@ -86,6 +88,12 @@ interface OverviewModuleProps {
   onResetHomeBlocks: () => void;
   companionMode: CompanionMode;
   setCompanionMode: (m: CompanionMode) => void;
+  animeScene: AnimeSceneId;
+  setAnimeScene: (s: AnimeSceneId) => void;
+  asciiShader: AsciiShaderStyle;
+  setAsciiShader: (st: AsciiShaderStyle) => void;
+  customAnimeArt: string;
+  onOpenGallery: () => void;
   petSpecies: PetSpecies;
   setPetSpecies: (s: PetSpecies) => void;
   treeSpecies: TreeSpecies;
@@ -120,6 +128,7 @@ const CAT_CN: Record<MediaCategory, string> = {
 };
 
 const COMPANION_TABS: { id: CompanionMode; label: string }[] = [
+  { id: 'anime', label: '艺廊' },
   { id: 'cat', label: '宠物' },
   { id: 'bonsai', label: '种树' },
   { id: 'waves', label: '光环' },
@@ -175,6 +184,12 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
   onResetHomeBlocks,
   companionMode,
   setCompanionMode,
+  animeScene,
+  setAnimeScene,
+  asciiShader,
+  setAsciiShader,
+  customAnimeArt,
+  onOpenGallery,
   petSpecies,
   setPetSpecies,
   treeSpecies,
@@ -410,6 +425,12 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
               mode={companionMode}
               theme={theme}
               growthPoints={growthPoints}
+              animeScene={animeScene}
+              asciiShader={asciiShader}
+              customAnimeArt={customAnimeArt}
+              onSelectAnimeScene={setAnimeScene}
+              onSelectAsciiShader={setAsciiShader}
+              onOpenGallery={onOpenGallery}
               petSpecies={petSpecies}
               treeSpecies={treeSpecies}
               floatingPet={floatingPet}
@@ -475,7 +496,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="库内文档"
-            code="VAULT"
+            code="VAULT·書庫"
             glyph="▤"
             rightSlot={
               <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -597,7 +618,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="待办与任务"
-            code="TASKS"
+            code="TASKS·任務"
             glyph="☑"
             rightSlot={
               <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -719,7 +740,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="习惯打卡"
-            code="HABITS"
+            code="HABITS·習慣"
             glyph="▲"
             rightSlot={
               <span className="mo-mono mo-muted" style={{ fontSize: 11 }}>
@@ -815,7 +836,7 @@ export const OverviewModule: React.FC<OverviewModuleProps> = ({
         return (
           <AsciiBox
             title="活跃矩阵"
-            code="MATRIX·52W"
+            code="MATRIX·記録"
             glyph="▦"
             rightSlot={
               <span className="mo-muted mo-mono" style={{ fontSize: 11 }}>

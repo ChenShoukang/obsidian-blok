@@ -97,6 +97,17 @@
   --mo-shadow: none;
 }
 
+/* Subtle Monochrome Manga Screentone Dot-Grid Texture (網点) */
+.mono-os-root[data-tone='true'] .mo-main {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 0);
+  background-size: 14px 14px;
+}
+
+.mono-os-root[data-theme='paper'][data-tone='true'] .mo-main {
+  background-image: radial-gradient(rgba(0, 0, 0, 0.055) 1px, transparent 0);
+  background-size: 14px 14px;
+}
+
 /* Optional subtle CRT optical scanline */
 .mono-os-root[data-crt='true']::after {
   content: '';
@@ -229,15 +240,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  transition: color 140ms ease;
+  transition: none;
 }
 
 .mo-nav-item:hover {
   color: var(--mo-fg);
 }
 
+/* YoRHa-Inspired Inverted Monochrome Active Navigation */
 .mo-nav-item.active {
-  color: var(--mo-fg);
+  color: var(--mo-primary-fg);
   font-weight: 600;
 }
 
@@ -245,12 +257,13 @@
   position: absolute;
   inset: 0;
   border-radius: var(--mo-radius-sm);
-  background: var(--mo-surface-elevated);
-  border: 1px solid var(--mo-border-strong);
+  background: var(--mo-primary-bg);
+  border: 1px solid var(--mo-primary-bg);
   z-index: 0;
 }
 
 .mo-nav-left,
+.mo-nav-right,
 .mo-nav-badge {
   position: relative;
   z-index: 1;
@@ -270,7 +283,19 @@
 }
 
 .mo-nav-item.active .mo-nav-idx {
-  color: var(--mo-accent);
+  color: var(--mo-primary-fg);
+}
+
+.mo-nav-jp {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--mo-muted);
+  opacity: 0.72;
+}
+
+.mo-nav-item.active .mo-nav-jp {
+  color: var(--mo-primary-fg);
+  opacity: 0.78;
 }
 
 .mo-nav-badge {
@@ -278,9 +303,49 @@
   font-size: 10.5px;
   font-weight: 600;
   padding: 1px 6px;
-  border-radius: 99px;
+  border-radius: 2px;
   background: var(--mo-accent-soft);
   color: var(--mo-accent);
+}
+
+.mo-nav-item.active .mo-nav-badge {
+  background: var(--mo-primary-fg);
+  color: var(--mo-primary-bg);
+}
+
+/* Reactive ACG Kaomoji Mood Strip in Sidebar */
+.mo-kaomoji-bar {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px dashed var(--mo-border-strong);
+  border-radius: var(--mo-radius-sm);
+  background: var(--mo-surface);
+  color: var(--mo-fg);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.mo-kaomoji-bar:hover {
+  border-style: solid;
+  border-color: var(--mo-fg);
+  background: var(--mo-surface-hover);
+}
+
+.mo-kaomoji-face {
+  font-weight: 600;
+  color: var(--mo-fg);
+}
+
+.mo-kaomoji-status {
+  font-size: 10px;
+  color: var(--mo-muted);
+  letter-spacing: 0.04em;
 }
 
 .mo-sidebar-footer {
@@ -403,7 +468,7 @@
   font-family: var(--mo-font-sans);
   font-size: 12px;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: border-color 120ms ease;
 }
 
 .mo-cmd-trigger:hover {
@@ -434,7 +499,7 @@
   appearance: none;
   position: relative;
   border: none;
-  border-radius: 4px;
+  border-radius: 2px;
   background: transparent;
   color: var(--mo-muted);
   font-family: var(--mo-font-sans);
@@ -442,7 +507,7 @@
   font-weight: 500;
   padding: 4px 11px;
   cursor: pointer;
-  transition: color 140ms ease;
+  transition: none;
 }
 
 .mo-seg-btn:hover {
@@ -480,7 +545,7 @@
   font-weight: 500;
   padding: 5px 10px;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: border-color 120ms ease;
   white-space: nowrap;
 }
 
@@ -519,6 +584,7 @@
   position: relative;
   background: var(--mo-surface);
   border: 1px solid var(--mo-border);
+  border-left: 2px solid var(--mo-border-strong);
   border-radius: var(--mo-radius);
   overflow: visible;
   transition: border-color 160ms ease;
@@ -526,6 +592,7 @@
 
 .mo-box:hover {
   border-color: var(--mo-border-strong);
+  border-left-color: var(--mo-fg);
 }
 
 .mo-corner {
@@ -885,7 +952,7 @@
 .mo-canvas-chip {
   appearance: none;
   border: 1px solid var(--mo-border);
-  border-radius: 99px;
+  border-radius: 2px;
   background: var(--mo-surface);
   color: var(--mo-fg-soft);
   font-family: var(--mo-font-sans);
@@ -893,7 +960,7 @@
   font-weight: 500;
   padding: 2px 8px;
   cursor: pointer;
-  transition: all 130ms ease;
+  transition: border-color 120ms ease;
 }
 
 .mo-canvas-chip:hover {
@@ -902,9 +969,9 @@
 }
 
 .mo-canvas-chip.active {
-  border-color: transparent;
-  background: var(--mo-accent-soft);
-  color: var(--mo-accent);
+  border-color: var(--mo-primary-bg);
+  background: var(--mo-primary-bg);
+  color: var(--mo-primary-fg);
   font-weight: 600;
 }
 
@@ -922,7 +989,7 @@
   font-weight: 500;
   padding: 6px 13px;
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: border-color 120ms ease, opacity 120ms ease;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1003,12 +1070,12 @@
   font-family: var(--mo-font-mono);
   font-size: 11px;
   padding: 3px 9px;
-  border-radius: 99px;
+  border-radius: 2px;
   border: 1px solid var(--mo-border);
   background: transparent;
   color: var(--mo-fg-soft);
   cursor: pointer;
-  transition: all 140ms ease;
+  transition: border-color 120ms ease;
 }
 
 .mo-tag:hover {
@@ -1053,9 +1120,10 @@
 .mo-stat-card {
   border-radius: var(--mo-radius);
   border: 1px solid var(--mo-border);
+  border-left: 2px solid var(--mo-border-strong);
   background: var(--mo-surface);
   padding: 16px 18px;
-  transition: border-color 150ms ease, transform 150ms ease, background-color 150ms ease;
+  transition: border-color 120ms ease, transform 120ms ease;
 }
 
 .mo-stat-card:hover {
@@ -1853,5 +1921,34 @@
 .mo-sb-cmd {
   color: var(--mo-fg);
   font-weight: 600;
+}
+
+/* Anime ASCII Gallery Studio Modal */
+.mo-gallery-modal {
+  max-width: 780px;
+}
+
+.mo-gallery-canvas-frame {
+  width: 100%;
+  height: 340px;
+  border: 1px solid var(--mo-border-strong);
+  background: var(--mo-bg);
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.mo-gallery-text-box {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--mo-bg);
+  border: 1px dashed var(--mo-border-strong);
+  font-size: 10.5px;
+  line-height: 1.15;
+  max-height: 260px;
+  overflow: auto;
+  color: var(--mo-fg);
+  white-space: pre;
+  display: flex;
+  justify-content: center;
 }
 

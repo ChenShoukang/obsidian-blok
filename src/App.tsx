@@ -1,5 +1,6 @@
 import { AnimatePresence, domAnimation, LayoutGroup, LazyMotion, m, MotionConfig } from 'motion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimeGalleryModal } from './components/AnimeGalleryModal';
 import { AsciiScrambleText } from './components/AsciiScrambleText';
 import { AsciiStatusBar } from './components/AsciiStatusBar';
 import { FloatingPet } from './components/FloatingPet';
@@ -19,6 +20,8 @@ import {
   StorageAdapter,
 } from './storage/vaultAdapter';
 import {
+  AnimeSceneId,
+  AsciiShaderStyle,
   ByokConfig,
   ClipItem,
   CompanionMode,
@@ -43,14 +46,14 @@ import { isCardDue } from './utils/fsrs';
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 
-const NAV_ITEMS: { id: ModuleId; idx: string; label: string }[] = [
-  { id: 'overview', idx: '01', label: '主页' },
-  { id: 'stream', idx: '02', label: '笔记' },
-  { id: 'shelf', idx: '03', label: '影音' },
-  { id: 'clips', idx: '04', label: '阅读' },
-  { id: 'review', idx: '05', label: '复习' },
-  { id: 'vault', idx: '06', label: '密码本' },
-  { id: 'oracle', idx: '07', label: '助手' },
+const NAV_ITEMS: { id: ModuleId; idx: string; label: string; jp: string }[] = [
+  { id: 'overview', idx: '01', label: '主页', jp: 'HOME' },
+  { id: 'stream', idx: '02', label: '笔记', jp: 'LOG' },
+  { id: 'shelf', idx: '03', label: '影音', jp: 'SHELF' },
+  { id: 'clips', idx: '04', label: '阅读', jp: 'FEED' },
+  { id: 'review', idx: '05', label: '复习', jp: 'SRS' },
+  { id: 'vault', idx: '06', label: '密码本', jp: 'VAULT' },
+  { id: 'oracle', idx: '07', label: '助手', jp: 'AI' },
 ];
 
 const THEME_TABS: { id: ThemeId; label: string }[] = [
@@ -89,6 +92,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
   const [spinnerIdx, setSpinnerIdx] = useState(0);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [cmdInput, setCmdInput] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -204,6 +208,33 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
   const setTheme = (theme: ThemeId) => setState((s) => ({ ...s, theme }));
   const toggleCrt = () => setState((s) => ({ ...s, crt: !s.crt }));
+  const toggleScreentone = () => setState((s) => ({ ...s, screentone: !s.screentone }));
+  const setAnimeScene = (animeScene: AnimeSceneId) => setState((s) => ({ ...s, animeScene }));
+  const setAsciiShader = (asciiShader: AsciiShaderStyle) => setState((s) => ({ ...s, asciiShader }));
+  const setCustomAnimeArt = (customAnimeArt: string) =>
+    setState((s) => ({ ...s, customAnimeArt, animeScene: 'custom', companionMode: 'anime' }));
+
+  const handleSaveAnimeArtToVault = async (title: string, asciiText: string) => {
+    if (!adapter.createAndOpenVaultNote) return;
+    const stamp = new Date().toISOString().slice(0, 10);
+    const md = [
+      '---',
+      `title: "${title}"`,
+      'type: blok-ascii-art',
+      `created: ${stamp}`,
+      '---',
+      '',
+      `# ${title}`,
+      '',
+      '```text',
+      asciiText,
+      '```',
+      '',
+    ].join('\n');
+    await adapter.createAndOpenVaultNote(`${state.baseFolder}/字符艺廊`, `${title}-${stamp}`, md);
+    showToast(`✓ 字符画已保存至 ${state.baseFolder}/字符艺廊/`);
+    await refreshVaultSnapshot();
+  };
 
   const togglePinOracle = () =>
     setState((s) => {
@@ -700,6 +731,8 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
       setActiveModule('vault');
     } else if (cmd === '/助手') {
       setActiveModule('oracle');
+    } else if (cmd === '/艺廊') {
+      setGalleryOpen(true);
     } else if (cmd === '/主页助手') {
       togglePinOracle();
     } else {
@@ -739,6 +772,16 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   const pomoRatio = 1 - pomoLeft / Math.max(1, pomoDuration);
   const pomoAsciiBar = renderAsciiBar(pomoRatio, 16, 'block');
 
+  // Reactive ACG / Manga companion mood indicator in sidebar
+  const currentHour = new Date().getHours();
+  const sidebarMood = pomoRunning
+    ? { face: '( •̀ ω •́ )✧', status: '集中モード' }
+    : todos.length > 0 && todos.every((t) => t.done)
+      ? { face: '(*ˊᵕˋ*)', status: '任務完了' }
+      : currentHour >= 22 || currentHour < 5
+        ? { face: '( ˘ω˘ )', status: '深夜の書斎' }
+        : { face: '( ˘ ᴗ ˘ )', status: '待機中' };
+
   return (
     <LazyMotion features={domAnimation}>
       <MotionConfig reducedMotion="user">
@@ -746,6 +789,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
           className="mono-os-root"
           data-theme={theme === 'paper' ? 'paper' : 'void'}
           data-crt={crt ? 'true' : 'false'}
+          data-tone={state.screentone ? 'true' : 'false'}
         >
           <div className="mo-shell">
             <aside className="mo-sidebar">
@@ -786,10 +830,16 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                             />
                           )}
                           <span className="mo-nav-left">
-                            <span className="mo-nav-idx">{item.idx}</span>
+                            <span className="mo-nav-idx">{isActive ? '◈' : item.idx}</span>
                             <span>{item.label}</span>
                           </span>
-                          {badge && <span className="mo-nav-badge">{badge}</span>}
+                          <span className="mo-nav-right">
+                            {badge ? (
+                              <span className="mo-nav-badge">{badge}</span>
+                            ) : (
+                              <span className="mo-nav-jp mo-mono">{item.jp}</span>
+                            )}
+                          </span>
                         </button>
                       );
                     })}
@@ -798,6 +848,16 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
               </div>
 
               <div className="mo-sidebar-footer">
+                <button
+                  type="button"
+                  className="mo-kaomoji-bar mo-mono"
+                  onClick={() => setGalleryOpen(true)}
+                  title="打开二次元 ASCII 艺廊"
+                >
+                  <span className="mo-kaomoji-face">{sidebarMood.face}</span>
+                  <span className="mo-kaomoji-status">{sidebarMood.status}</span>
+                </button>
+
                 <div className="mo-pomo-widget">
                   <div className="mo-pomo-top">
                     <span className="mo-pomo-label mo-mono">FOCUS</span>
@@ -853,7 +913,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
                 <div className="mo-sidebar-meta">
                   <span>{vaultTotalNotes !== null ? `库 ${vaultTotalNotes} 篇` : `${memos.length + shelf.length + clips.length} 归档`}</span>
-                  <span>v2.0</span>
+                  <span>v2.1</span>
                 </div>
               </div>
             </aside>
@@ -899,6 +959,24 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                       })}
                     </div>
                   </LayoutGroup>
+
+                  <button
+                    type="button"
+                    className="mo-icon-btn"
+                    onClick={() => setGalleryOpen(true)}
+                    title="打开二次元 ASCII 艺廊与自定义图片转换"
+                  >
+                    ✦ 艺廊
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`mo-icon-btn ${state.screentone ? 'active' : ''}`}
+                    onClick={toggleScreentone}
+                    title="切换漫画网点纸背景纹理"
+                  >
+                    网点
+                  </button>
 
                   <button
                     type="button"
@@ -952,6 +1030,12 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                         onResetHomeBlocks={resetHomeBlocks}
                         companionMode={companionMode}
                         setCompanionMode={setCompanionMode}
+                        animeScene={state.animeScene}
+                        setAnimeScene={setAnimeScene}
+                        asciiShader={state.asciiShader}
+                        setAsciiShader={setAsciiShader}
+                        customAnimeArt={state.customAnimeArt}
+                        onOpenGallery={() => setGalleryOpen(true)}
                         petSpecies={state.petSpecies}
                         setPetSpecies={setPetSpecies}
                         treeSpecies={state.treeSpecies}
@@ -1117,6 +1201,22 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
             />
           )}
 
+          {galleryOpen && (
+            <AnimeGalleryModal
+              theme={theme}
+              scene={state.animeScene}
+              shader={state.asciiShader}
+              customArtUrl={state.customAnimeArt}
+              onSelectScene={setAnimeScene}
+              onSelectShader={setAsciiShader}
+              onUploadCustomArt={setCustomAnimeArt}
+              onSaveArtToVault={
+                adapter.createAndOpenVaultNote ? handleSaveAnimeArtToVault : undefined
+              }
+              onClose={() => setGalleryOpen(false)}
+            />
+          )}
+
           <AnimatePresence>
             {toast && (
               <m.div
@@ -1179,6 +1279,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
                   </form>
                   <div className="mo-cmd-list">
                     {[
+                      { cmd: '/艺廊', desc: '打开二次元 ASCII 艺廊与自定义图转换' },
                       { cmd: '/新建 ', desc: '在 Obsidian 库新建并打开笔记' },
                       { cmd: '/习惯 ', desc: '新增每日打卡习惯' },
                       { cmd: '/待办 ', desc: '新增今日快捷待办' },

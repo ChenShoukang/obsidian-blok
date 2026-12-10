@@ -9,7 +9,11 @@ export type ModuleId =
   | 'vault'
   | 'oracle';
 
-export type CompanionMode = 'bonsai' | 'cat' | 'waves';
+export type CompanionMode = 'anime' | 'cat' | 'bonsai' | 'waves';
+
+export type AnimeSceneId = 'girl' | 'shrine' | 'cyber' | 'mecha' | 'custom';
+
+export type AsciiShaderStyle = 'braille' | 'ascii' | 'halftone';
 
 export type PetSpecies = 'cat' | 'shiba' | 'fox' | 'bot';
 
