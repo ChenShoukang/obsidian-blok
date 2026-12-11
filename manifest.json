@@ -1,7 +1,7 @@
 {
   "id": "blok",
   "name": "blok",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "minAppVersion": "1.5.0",
   "description": "深度融合现代黑白 ASCII 艺术与 Obsidian 库能力的个人生活与知识工作台：库内文档与任务双向联动、习惯打卡、月度日记卷、书影音游在线检索与字符海报墙、网页剪藏与 RSS 阅读器、FSRS 库内制卡复习、AES-256 加密密码本与库检索 AI 助手。",
   "author": "ChenShoukang",

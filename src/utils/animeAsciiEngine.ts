@@ -347,8 +347,9 @@ function drawPortraitToOffscreen(
       ? customImage
       : getBuiltInImage(sceneToAssetKey(scene));
 
-  const shiftX = pointerX * (panoramic ? 2.6 : 2.0);
-  const shiftY = pointerY * 1.4 + Math.sin(t * 1.1) * 0.9;
+  const shiftX = pointerX * (panoramic ? 2.2 : 1.6);
+  // Keep portrait rock-steady when idle so Atkinson Braille dots NEVER jitter/buzz!
+  const shiftY = pointerY * 1.2;
 
   if (img && img.complete && img.naturalWidth > 0) {
     // True geometric ratio in offscreen pixel units
@@ -400,10 +401,32 @@ export function renderAnimeFrameToCanvas(
   tone: AnimeColorTone = 'prism'
 ): void {
   const isLight = theme === 'paper';
-  const bg = isLight ? '#f7f7f5' : '#060607';
+  const bg = isLight ? '#fcfcfb' : '#101015';
 
   displayCtx.fillStyle = bg;
   displayCtx.fillRect(0, 0, displayW, displayH);
+
+  // Subtle velvet studio gallery depth behind the anime portrait (zero flatness in dark mode!)
+  if (panoramicFade) {
+    const rad = displayCtx.createRadialGradient(
+      displayW * 0.78,
+      displayH * 0.48,
+      displayH * 0.08,
+      displayW * 0.78,
+      displayH * 0.48,
+      displayW * 0.36
+    );
+    if (isLight) {
+      rad.addColorStop(0, 'rgba(15, 15, 22, 0.025)');
+      rad.addColorStop(1, 'rgba(15, 15, 22, 0)');
+    } else {
+      rad.addColorStop(0, 'rgba(120, 130, 175, 0.075)');
+      rad.addColorStop(0.55, 'rgba(70, 75, 105, 0.028)');
+      rad.addColorStop(1, 'rgba(16, 16, 21, 0)');
+    }
+    displayCtx.fillStyle = rad;
+    displayCtx.fillRect(0, 0, displayW, displayH);
+  }
 
   // Calibrated typographic cell geometry per render mode
   const charW = style === 'braille' ? 5.0 : style === 'halftone' ? 5.2 : 4.5;
@@ -483,9 +506,9 @@ export function renderAnimeFrameToCanvas(
 
         if (pointerActive) {
           const dist = Math.hypot((c - cursorCol) * 0.65, r - cursorRow);
-          if (dist < 4.2 && ((c * 13 + r * 7 + Math.floor(t * 9)) % 7 === 0)) {
-            drawCh = SHIMMER_GLYPHS[(c + r + Math.floor(t * 7)) % SHIMMER_GLYPHS.length];
-            color = isLight ? '#0f172a' : '#ffffff';
+          if (dist < 3.8 && ((c * 13 + r * 7 + Math.floor(t * 2.2)) % 9 === 0)) {
+            drawCh = SHIMMER_GLYPHS[(c + r + Math.floor(t * 2.0)) % SHIMMER_GLYPHS.length];
+            color = isLight ? '#0f172a' : '#f4f4f5';
           }
         }
 
@@ -576,9 +599,9 @@ export function renderAnimeFrameToCanvas(
 
         if (pointerActive) {
           const dist = Math.hypot((c - cursorCol) * 0.65, r - cursorRow);
-          if (dist < 4.2 && ((c * 11 + r * 5 + Math.floor(t * 9)) % 6 === 0)) {
-            ch = SHIMMER_GLYPHS[(c + r + Math.floor(t * 8)) % SHIMMER_GLYPHS.length];
-            color = isLight ? '#0f172a' : '#ffffff';
+          if (dist < 3.8 && ((c * 11 + r * 5 + Math.floor(t * 2.2)) % 8 === 0)) {
+            ch = SHIMMER_GLYPHS[(c + r + Math.floor(t * 2.0)) % SHIMMER_GLYPHS.length];
+            color = isLight ? '#0f172a' : '#f4f4f5';
           }
         }
 
@@ -604,11 +627,11 @@ export function renderAnimeFrameToCanvas(
           : '#7dd3fc';
 
   const sparkGlyphs = ['·', '⋆', '✧', '·', '✦'];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 6; i++) {
     const sx =
-      displayW * 0.42 + (((i * 73 + t * (5 + (i % 3) * 2)) % (displayW * 0.5)) + displayW * 0.5) % (displayW * 0.5);
-    const sy = (i * 39 + t * (2.5 + (i % 3) * 1.4) + Math.sin(t * 1.2 + i) * 4) % (displayH - 18);
-    const alpha = 0.14 + 0.34 * (0.5 + 0.5 * Math.sin(t * 2.0 + i * 2.1));
+      displayW * 0.44 + (((i * 79 + t * (1.8 + (i % 3) * 0.7)) % (displayW * 0.48)) + displayW * 0.48) % (displayW * 0.48);
+    const sy = (i * 43 + t * (0.9 + (i % 3) * 0.5) + Math.sin(t * 0.45 + i) * 3) % (displayH - 18);
+    const alpha = 0.12 + 0.24 * (0.5 + 0.5 * Math.sin(t * 0.75 + i * 2.1));
     displayCtx.save();
     displayCtx.globalAlpha = alpha;
     displayCtx.fillStyle = starAccent;
@@ -619,13 +642,13 @@ export function renderAnimeFrameToCanvas(
   if (panoramicFade) {
     const fade = displayCtx.createLinearGradient(0, 0, displayW * 0.52, 0);
     if (isLight) {
-      fade.addColorStop(0, 'rgba(247, 247, 245, 0.99)');
-      fade.addColorStop(0.72, 'rgba(247, 247, 245, 0.92)');
-      fade.addColorStop(1, 'rgba(247, 247, 245, 0)');
+      fade.addColorStop(0, 'rgba(252, 252, 251, 0.99)');
+      fade.addColorStop(0.72, 'rgba(252, 252, 251, 0.92)');
+      fade.addColorStop(1, 'rgba(252, 252, 251, 0)');
     } else {
-      fade.addColorStop(0, 'rgba(6, 6, 7, 0.99)');
-      fade.addColorStop(0.72, 'rgba(6, 6, 7, 0.92)');
-      fade.addColorStop(1, 'rgba(6, 6, 7, 0)');
+      fade.addColorStop(0, 'rgba(16, 16, 21, 0.99)');
+      fade.addColorStop(0.72, 'rgba(16, 16, 21, 0.92)');
+      fade.addColorStop(1, 'rgba(16, 16, 21, 0)');
     }
     displayCtx.fillStyle = fade;
     displayCtx.fillRect(0, 0, displayW * 0.54, displayH);

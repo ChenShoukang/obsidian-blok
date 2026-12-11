@@ -95,7 +95,7 @@ export const AnimeGalleryModal: React.FC<AnimeGalleryModalProps> = ({
     let raf = 0;
     let lastTime = 0;
     const loop = (now: number) => {
-      if (now - lastTime >= 32) {
+      if (now - lastTime >= 120) {
         lastTime = now;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = canvas.clientWidth || 640;

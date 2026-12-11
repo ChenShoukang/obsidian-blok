@@ -100,9 +100,15 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
 
     let raf = 0;
     let last = 0;
+    const smoothPtr = { x: 0, y: 0 };
     const loop = (ts: number) => {
-      if (ts - last >= 36) {
+      // Calm, low-fatigue ~8fps gallery cadence (no restless 30fps dot flicker!)
+      if (ts - last >= 120) {
         last = ts;
+        smoothPtr.x += (pointerRef.current.x - smoothPtr.x) * 0.25;
+        smoothPtr.y += (pointerRef.current.y - smoothPtr.y) * 0.25;
+        if (Math.abs(smoothPtr.x) < 0.002) smoothPtr.x = 0;
+        if (Math.abs(smoothPtr.y) < 0.002) smoothPtr.y = 0;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = canvas.clientWidth || 960;
         const h = canvas.clientHeight || 320;
@@ -120,8 +126,8 @@ export const PanoramicHeroMasthead: React.FC<PanoramicHeroMastheadProps> = ({
           asciiShader,
           theme,
           ts * 0.001,
-          pointerRef.current.x,
-          pointerRef.current.y,
+          smoothPtr.x,
+          smoothPtr.y,
           customImgRef.current,
           true,
           animeTone

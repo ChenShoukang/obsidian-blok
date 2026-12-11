@@ -45,7 +45,7 @@ import { EncryptedVaultBlob } from './utils/cryptoVault';
 import { buildLast7DaysFocusSeries, toLocalIsoDate } from './utils/dateMetrics';
 import { isCardDue } from './utils/fsrs';
 
-const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const SPINNER_FRAMES = ['◇', '◈', '◆', '◈'];
 
 const NAV_ITEMS: { id: ModuleId; idx: string; label: string; en: string }[] = [
   { id: 'overview', idx: '01', label: '主页', en: 'HOME' },
@@ -154,7 +154,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
   useEffect(() => {
     const timer = window.setInterval(() => {
       setSpinnerIdx((i) => (i + 1) % SPINNER_FRAMES.length);
-    }, 140);
+    }, 680);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -898,7 +898,7 @@ export const App: React.FC<AppProps> = ({ adapter, initialModule = 'overview' })
 
                 <div className="mo-sidebar-meta">
                   <span>{vaultTotalNotes !== null ? `库 ${vaultTotalNotes} 篇` : `${memos.length + shelf.length + clips.length} 归档`}</span>
-                  <span>v3.1</span>
+                  <span>v3.2</span>
                 </div>
               </div>
             </aside>
