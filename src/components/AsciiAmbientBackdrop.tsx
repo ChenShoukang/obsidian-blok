@@ -56,7 +56,7 @@ export const AsciiAmbientBackdrop: React.FC<AsciiAmbientBackdropProps> = ({ them
 
         ctx.font = '11px "JetBrains Mono", ui-monospace, monospace';
         ctx.textBaseline = 'top';
-        ctx.fillStyle = isLight ? 'rgba(15, 15, 18, 0.052)' : 'rgba(235, 238, 250, 0.042)';
+        ctx.fillStyle = isLight ? 'rgba(18, 17, 15, 0.052)' : 'rgba(242, 237, 226, 0.048)';
 
         for (let r = 0; r < rows; r++) {
           const y = r * cellH;

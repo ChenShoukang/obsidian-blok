@@ -23,36 +23,36 @@
 }
 
 .mono-os-root {
-  /* Theme 1: 黑 (Machined Obsidian × Anodized Graphite Studio Hardware) */
-  --mo-bg: #0c0c10;
-  --mo-sidebar-bg: #09090c;
-  --mo-surface: #141419;
-  --mo-surface-hover: #1c1c23;
-  --mo-surface-elevated: #191920;
-  --mo-masthead-bg: #101015;
-  --mo-border: rgba(255, 255, 255, 0.085);
-  --mo-border-strong: rgba(255, 255, 255, 0.16);
-  --mo-fg: #f1f1f4;
-  --mo-fg-soft: #a6a6b2;
-  --mo-muted: #72727e;
-  --mo-accent: #f1f1f4;
-  --mo-accent-fg: #0b0b0e;
-  --mo-accent-soft: rgba(255, 255, 255, 0.075);
-  --mo-accent-glow: rgba(255, 255, 255, 0.16);
-  --mo-primary-bg: #e4e4e9;
-  --mo-primary-fg: #0b0b0e;
-  --mo-success: #e4e4e7;
-  --mo-danger: #d4d4d8;
-  --mo-heat-0: rgba(255, 255, 255, 0.05);
-  --mo-heat-1: rgba(255, 255, 255, 0.22);
-  --mo-heat-2: rgba(255, 255, 255, 0.44);
-  --mo-heat-3: rgba(255, 255, 255, 0.72);
-  --mo-heat-4: #f4f4f6;
+  /* Theme 1: 黑 (Warm Sumi Ink × Bead-Blasted Matte Obsidian — True Dark Twin of Archival Paper) */
+  --mo-bg: #151513;
+  --mo-sidebar-bg: #10100f;
+  --mo-surface: #1d1c1a;
+  --mo-surface-hover: #252421;
+  --mo-surface-elevated: #22211e;
+  --mo-masthead-bg: #181715;
+  --mo-border: rgba(245, 240, 230, 0.085);
+  --mo-border-strong: rgba(245, 240, 230, 0.17);
+  --mo-fg: #eceae4;
+  --mo-fg-soft: #aba69d;
+  --mo-muted: #78736b;
+  --mo-accent: #eceae4;
+  --mo-accent-fg: #141311;
+  --mo-accent-soft: rgba(245, 240, 230, 0.075);
+  --mo-accent-glow: rgba(245, 240, 230, 0.14);
+  --mo-primary-bg: #e6e2d9;
+  --mo-primary-fg: #151412;
+  --mo-success: #e5e2da;
+  --mo-danger: #d6d2c9;
+  --mo-heat-0: rgba(245, 240, 230, 0.055);
+  --mo-heat-1: rgba(245, 240, 230, 0.22);
+  --mo-heat-2: rgba(245, 240, 230, 0.44);
+  --mo-heat-3: rgba(245, 240, 230, 0.72);
+  --mo-heat-4: #eceae4;
   --mo-radius: 4px;
   --mo-radius-sm: 3px;
-  --mo-surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0) 58%);
-  --mo-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.26);
-  --mo-masthead-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.48), 0 14px 36px rgba(0, 0, 0, 0.3);
+  --mo-surface-sheen: linear-gradient(180deg, rgba(255, 250, 240, 0.042) 0%, rgba(255, 250, 240, 0) 52%);
+  --mo-card-shadow: inset 0 1px 0 rgba(255, 250, 240, 0.085), 0 1px 0 rgba(0, 0, 0, 0.65), 0 8px 22px rgba(0, 0, 0, 0.36);
+  --mo-masthead-shadow: inset 0 1px 0 rgba(255, 250, 240, 0.095), 0 2px 0 rgba(0, 0, 0, 0.7), 0 14px 34px rgba(0, 0, 0, 0.44);
   --mo-shadow: var(--mo-card-shadow);
   --mo-font-sans: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
   --mo-font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', 'Source Han Serif SC', Georgia, serif;
@@ -72,6 +72,42 @@
   -moz-osx-font-smoothing: grayscale;
   transition: none;
   user-select: none;
+}
+
+/* Tactile static bead-blasted matte paper micro-grain in Dark Mode (zero CPU cost) */
+.mono-os-root[data-theme='void']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+/* Refined machined-keycap active pills in Dark Mode (no glaring bright white sticker bricks!) */
+.mono-os-root[data-theme='void'] .mo-art-tab.active,
+.mono-os-root[data-theme='void'] .mo-canvas-chip.active,
+.mono-os-root[data-theme='void'] .mo-tag.active {
+  background: linear-gradient(180deg, #35332f 0%, #292724 100%);
+  color: #f3f0e8;
+  border-color: rgba(255, 248, 236, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 240, 0.14), 0 1px 2px rgba(0, 0, 0, 0.42);
+}
+
+.mono-os-root[data-theme='void'] .mo-btn-primary,
+.mono-os-root[data-theme='void'] .mo-masthead-submit {
+  background: linear-gradient(180deg, #e7e3da 0%, #d8d3c8 100%);
+  color: #161513;
+  border: 1px solid rgba(255, 252, 245, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.mono-os-root[data-theme='void'] .mo-sb-mode {
+  background: #2b2926;
+  color: #ece8df;
+  border: 1px solid rgba(255, 248, 236, 0.16);
 }
 
 /* Theme 2: 白 (Warm Archival Editorial Paper) */
@@ -187,7 +223,12 @@
   justify-content: space-between;
   background: var(--mo-sidebar-bg);
   border-right: 1px solid var(--mo-border);
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.18);
   padding: 18px 12px 14px;
+}
+
+.mono-os-root[data-theme='paper'] .mo-sidebar {
+  box-shadow: none;
 }
 
 .mo-brand-bar {
@@ -444,7 +485,7 @@
   justify-content: space-between;
   padding: 0 28px;
   border-bottom: 1px solid var(--mo-border);
-  background: var(--mo-bg);
+  background: var(--mo-sidebar-bg);
   gap: 12px;
 }
 

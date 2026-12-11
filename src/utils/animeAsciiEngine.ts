@@ -401,12 +401,12 @@ export function renderAnimeFrameToCanvas(
   tone: AnimeColorTone = 'prism'
 ): void {
   const isLight = theme === 'paper';
-  const bg = isLight ? '#fcfcfb' : '#101015';
+  const bg = isLight ? '#fcfcfb' : '#181715';
 
   displayCtx.fillStyle = bg;
   displayCtx.fillRect(0, 0, displayW, displayH);
 
-  // Subtle velvet studio gallery depth behind the anime portrait (zero flatness in dark mode!)
+  // Subtle warm studio gallery depth behind the anime portrait (mirrors archival paper warmth!)
   if (panoramicFade) {
     const rad = displayCtx.createRadialGradient(
       displayW * 0.78,
@@ -417,12 +417,12 @@ export function renderAnimeFrameToCanvas(
       displayW * 0.36
     );
     if (isLight) {
-      rad.addColorStop(0, 'rgba(15, 15, 22, 0.025)');
-      rad.addColorStop(1, 'rgba(15, 15, 22, 0)');
+      rad.addColorStop(0, 'rgba(20, 18, 15, 0.024)');
+      rad.addColorStop(1, 'rgba(20, 18, 15, 0)');
     } else {
-      rad.addColorStop(0, 'rgba(120, 130, 175, 0.075)');
-      rad.addColorStop(0.55, 'rgba(70, 75, 105, 0.028)');
-      rad.addColorStop(1, 'rgba(16, 16, 21, 0)');
+      rad.addColorStop(0, 'rgba(255, 246, 232, 0.045)');
+      rad.addColorStop(0.55, 'rgba(255, 246, 232, 0.016)');
+      rad.addColorStop(1, 'rgba(24, 23, 21, 0)');
     }
     displayCtx.fillStyle = rad;
     displayCtx.fillRect(0, 0, displayW, displayH);
@@ -646,9 +646,9 @@ export function renderAnimeFrameToCanvas(
       fade.addColorStop(0.72, 'rgba(252, 252, 251, 0.92)');
       fade.addColorStop(1, 'rgba(252, 252, 251, 0)');
     } else {
-      fade.addColorStop(0, 'rgba(16, 16, 21, 0.99)');
-      fade.addColorStop(0.72, 'rgba(16, 16, 21, 0.92)');
-      fade.addColorStop(1, 'rgba(16, 16, 21, 0)');
+      fade.addColorStop(0, 'rgba(24, 23, 21, 0.99)');
+      fade.addColorStop(0.72, 'rgba(24, 23, 21, 0.92)');
+      fade.addColorStop(1, 'rgba(24, 23, 21, 0)');
     }
     displayCtx.fillStyle = fade;
     displayCtx.fillRect(0, 0, displayW * 0.54, displayH);
